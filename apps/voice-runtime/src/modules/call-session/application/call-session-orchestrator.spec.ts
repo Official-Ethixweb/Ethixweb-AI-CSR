@@ -558,6 +558,65 @@ describe("CallSessionOrchestrator", () => {
       expect(orchestratorClient.turnCalls).toHaveLength(3);
     });
 
+    it("2026-12-01 test call: the extra wait lapses once the caller stops pausing mid-thought", async () => {
+      const { orchestrator, orchestratorClient, stt, tts } = buildOrchestratorUnderTest();
+      const sink = new FakeMediaStreamSink();
+      tts.chunkBytes = 16_000;
+      tts.chunkDelayMs = 0;
+      const reply = (responseText: string) => ({
+        conversationId: "conv-1",
+        responseText,
+        toolCallsExecuted: [],
+        interrupted: false,
+        state: "qualifying" as const,
+      });
+      orchestratorClient.turnResponses = [
+        reply("Got it. Can I have your name?"),
+        reply("Thanks."),
+        reply("Thanks."),
+        reply("Thanks."),
+        reply("Thanks."),
+        reply("Thanks."),
+        reply("Thanks."),
+      ];
+      await orchestrator.onCallStart(baseParams(), sink);
+      const session = stt.sessions[0]!;
+
+      session.emitFinalTranscript("so i wanted to book a visit", 0.95);
+      await flushMicrotasks();
+      expect(orchestratorClient.turnCalls).toHaveLength(1);
+      await new Promise((r) => setTimeout(r, 30));
+      // Talked over the start of the reply: patience starts. Later replies are short.
+      tts.chunkBytes = 160;
+      session.emitSpeechStarted();
+      session.emitInterimSpeech("my");
+      await flushMicrotasks();
+      session.emitFinalTranscript("my kitchen pipes are leaking", 0.95);
+      await new Promise((r) => setTimeout(r, 1000));
+      expect(orchestratorClient.turnCalls).toHaveLength(1);
+      await new Promise((r) => setTimeout(r, 600));
+      expect(orchestratorClient.turnCalls).toHaveLength(2);
+
+      // Two more statements, each waited for, with nothing more said.
+      for (const [said, calls] of [
+        ["my name is john smith", 3],
+        ["it is twelve main street", 4],
+      ] as const) {
+        await new Promise((r) => setTimeout(r, 50));
+        session.emitFinalTranscript(said, 0.95);
+        await new Promise((r) => setTimeout(r, 1000));
+        expect(orchestratorClient.turnCalls).toHaveLength(calls - 1);
+        await new Promise((r) => setTimeout(r, 600));
+        expect(orchestratorClient.turnCalls).toHaveLength(calls);
+      }
+
+      // Three quiet waits in a row: the next statement goes straight through.
+      await new Promise((r) => setTimeout(r, 50));
+      session.emitFinalTranscript("the best number is this one", 0.95);
+      await flushMicrotasks();
+      expect(orchestratorClient.turnCalls).toHaveLength(5);
+    }, 10_000);
+
     it("REAL-CALL REGRESSION 9ecc6846: stops Grace when the caller talks while her reply is still PLAYING, even though it finished SENDING instantly", async () => {
       const { orchestrator, orchestratorClient, stt, tts } = buildOrchestratorUnderTest();
       const sink = new FakeMediaStreamSink();

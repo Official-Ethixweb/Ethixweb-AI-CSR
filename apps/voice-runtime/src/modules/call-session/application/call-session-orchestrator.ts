@@ -128,7 +128,14 @@ const MAX_FRAGMENT_HOLD_MS = 10_000;
 // it is longer for a statement, and a question still gets a prompt answer
 // ("how did you get my address?" went unanswered for 25 s while the caller
 // waited).
-const PATIENT_HOLD_MS = 2000;
+// 2026-12-01 test call: patience began after the caller restarted "so i
+// wanted" twice in the first seconds and then added two full seconds to
+// every reply for the rest of the call (4 s average, 7.2 s at worst). It is
+// now 1.5 s, still past the 1.5 s window the 2026-10-25 note measured, and
+// it lapses once the caller has let QUIET_PATIENT_HOLDS_TO_LAPSE holds pass
+// without going on (unless they asked for patience in words).
+const PATIENT_HOLD_MS = 1500;
+const QUIET_PATIENT_HOLDS_TO_LAPSE = 3;
 const PATIENT_QUESTION_HOLD_MS = 700;
 /** Talking over a reply this soon after it began counts for PATIENT_HOLD_MS. */
 const EARLY_TALK_OVER_MS = 2500;
@@ -485,6 +492,10 @@ export class CallSessionOrchestrator {
   private midThoughtAborts = 0;
   /** The caller asked not to be interrupted; see PATIENT_HOLD_MS. */
   private askedForPatience = false;
+  /** Patient holds in a row the caller let pass without going on; see QUIET_PATIENT_HOLDS_TO_LAPSE. */
+  private quietPatientHolds = 0;
+  /** The hold now running is a patient one, and whether the caller went on during it. */
+  private patientHold: { resumed: boolean } | null = null;
 
   private waitsLonger(): boolean {
     return (
@@ -843,6 +854,7 @@ export class CallSessionOrchestrator {
         this.askedForPatience = true;
       }
       if (this.waitsLonger() && wordCount(this.pendingFragment.transcript) > 2) {
+        this.patientHold = { resumed: this.patientHold !== null };
         this.armFragmentHold(
           params,
           sink,
@@ -893,6 +905,7 @@ export class CallSessionOrchestrator {
     this.fragmentCoalesceTimer = setTimeout(() => {
       this.fragmentCoalesceTimer = null;
       this.fragmentHold = null;
+      this.notePatientHoldEnded(log);
       this.commitPendingFragment(params, sink, log);
     }, holdMs);
   }
@@ -914,7 +927,28 @@ export class CallSessionOrchestrator {
     if (Date.now() - hold.since > MAX_FRAGMENT_HOLD_MS) {
       return;
     }
+    if (this.patientHold) {
+      this.patientHold.resumed = true;
+    }
     this.armFragmentHold(hold.params, hold.sink, hold.log, SPEAKING_HOLD_EXTENSION_MS);
+  }
+
+  /** A patient hold ended in a reply; see QUIET_PATIENT_HOLDS_TO_LAPSE. */
+  private notePatientHoldEnded(log: StructuredLogger): void {
+    const hold = this.patientHold;
+    this.patientHold = null;
+    if (!hold) {
+      return;
+    }
+    this.quietPatientHolds = hold.resumed ? 0 : this.quietPatientHolds + 1;
+    if (this.quietPatientHolds >= QUIET_PATIENT_HOLDS_TO_LAPSE && !this.askedForPatience) {
+      this.quietPatientHolds = 0;
+      this.talkedOverReplyStarts = 0;
+      this.midThoughtAborts = 0;
+      log.info("caller is no longer pausing mid-thought — replying promptly again", {
+        conversationId: this.conversationId,
+      });
+    }
   }
 
   /** Sends whatever's currently buffered in `pendingFragment` (if anything) to `handleFinalTranscript` as one ordinary turn, and clears the buffer. A no-op if nothing is pending (defensive — every real caller of this method only calls it when it knows something's there). */

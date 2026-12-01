@@ -439,6 +439,17 @@ const CHANGE_CLAIM = new RegExp(
  * call feel like a questionnaire. It is asked once; after that, an answer is
  * just the answer.
  */
+/**
+ * 2026-12-01 live call: "Yes, feel free to call back anytime that works for
+ * you! Is that correct?" There was nothing to confirm; an older caller is
+ * left wondering what they are agreeing to. A bare "Is that correct?" after
+ * nothing but a pleasantry is dropped.
+ */
+const BARE_CONFIRMATION =
+  /^(?:is that (?:correct|right|okay|ok)|did i get that right|does that sound right)\??$/i;
+const PLEASANTRY =
+  /^(?:yes|sure|of course|absolutely|no problem|that'?s (?:fine|okay|ok)|it'?s (?:completely |perfectly )?fine|feel free|you'?re welcome|glad|happy to|take care|thanks?|thank you)\b[^?]*[.!]?\s*$/i;
+
 /** A sentence about the visit itself, never a caller detail; see aboutCallerDetails. */
 const SCHEDULE_WORDS =
   /\b(?:appointment|visit|booking|slot|schedule|calendar|time|day|date|cancel\w*|resched\w*)\b/i;
@@ -540,6 +551,7 @@ export type GuardAction =
   | "second_question"
   | "after_confirmation"
   | "repeat_anything_else"
+  | "orphan_confirmation"
   | "unasked_coupon";
 
 /**
@@ -1532,6 +1544,15 @@ export class OutputGuard {
       // nothing she adds after it can be anything but noise.
       if (this.confirmationAsked) {
         this.actions.push("after_confirmation");
+        continue;
+      }
+      // See BARE_CONFIRMATION.
+      if (
+        BARE_CONFIRMATION.test(sentence.trim()) &&
+        out.length > 0 &&
+        out.every((kept) => !words(kept) || PLEASANTRY.test(kept))
+      ) {
+        this.actions.push("orphan_confirmation");
         continue;
       }
       // See ANYTHING_ELSE: once a call, and never as the whole reply.

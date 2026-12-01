@@ -1493,3 +1493,17 @@ describe("what a name change costs is not a price claim (2026-12-01 live call)",
     expect(new OutputGuard().apply("The estimate is free.")).not.toBe("The estimate is free.");
   });
 });
+
+describe("a bare 'Is that correct?' after only a pleasantry (2026-12-01 live call)", () => {
+  it("is dropped", () => {
+    expect(
+      new OutputGuard().apply("Yes, feel free to call back anytime that works for you! Is that correct?").trim(),
+    ).toBe("Yes, feel free to call back anytime that works for you!");
+  });
+  it.each([
+    "So the kitchen sink is leaking. Is that right?",
+    "Your name is Dana, D-A-N-A. Is that correct?",
+  ])("is kept after something to confirm: %p", (reply) => {
+    expect(new OutputGuard().apply(reply)).toBe(reply);
+  });
+});

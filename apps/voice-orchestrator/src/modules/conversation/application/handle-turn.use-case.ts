@@ -32,6 +32,7 @@ import {
   screenedSinceAskingForAPerson,
   upsetAndWantsAPerson,
 } from "../domain/caller-steering";
+import { callsBackLater as callerWillCallBack } from "../domain/calls-back-later";
 import { collapseSpokenDigits } from "../domain/service-area";
 import {
   callbackNumberNote,
@@ -1161,6 +1162,11 @@ export class HandleTurnUseCase {
       // over a caller who was still speaking. The note alone did not hold.
       staySilent:
         isTrailingOff && !inDanger && !gasLeak && !missedCallback && !doubtsTheCallback && !paysTwice,
+      // See output-guard.ts callsBackLater. Over the whole call, not just
+      // the latest words: the address ask came back two turns later too.
+      callsBackLater:
+        !notes.street &&
+        [...callerTextsSoFar, command.transcript].some((text) => callerWillCallBack(text)),
       // See output-guard.ts couponAllowed.
       // Not asksAboutADiscount: its "offer" matched "do you guys offer a
       // maintenance plan", the very question that drew the unasked coupon.
@@ -2102,6 +2108,7 @@ export class HandleTurnUseCase {
       callerJustAsked?: boolean;
       couponAllowed?: boolean;
       staySilent?: boolean;
+      callsBackLater?: boolean;
     },
     onChunk?: (text: string) => void,
     /** What earlier passes of this same turn already said, so a later pass cannot say it again. */
@@ -2146,6 +2153,7 @@ export class HandleTurnUseCase {
       guardFacts.knownZip ?? null,
       guardFacts.callerJustAsked ?? false,
       guardFacts.couponAllowed ?? true,
+      guardFacts.callsBackLater ?? false,
     );
     const emit = (segment: string): void => {
       if (guardFacts.staySilent) {

@@ -1528,3 +1528,25 @@ describe("'Thanks for sharing that!' is filler (2026-12-01 second test call)", (
     );
   });
 });
+
+// 2026-12-01 live call: "Your dad can call back anytime on this number to
+// confirm the address. Can I get your callback number just in case?"
+describe("OutputGuard: no address or number ask once the caller will call back", () => {
+  const guard = (callsBack: boolean) =>
+    new OutputGuard([], false, "", null, null, false, [], [], false, false, [], null, false, true, callsBack);
+  const reply =
+    "No problem at all, Akash! Your dad can call back anytime on this number to confirm the address. Can I get your callback number just in case?";
+  it("drops the number ask", () => {
+    const said = guard(true).apply(reply);
+    expect(said).toContain("Your dad can call back anytime");
+    expect(said).not.toMatch(/callback number/);
+  });
+  it("drops an address ask too, and keeps \"anything else?\"", () => {
+    const said = guard(true).apply("That's fine. Can I get your service address when you have it? Is there anything else I can help with?");
+    expect(said).not.toMatch(/service address/);
+    expect(said).toContain("anything else");
+  });
+  it("leaves every other caller alone", () => {
+    expect(guard(false).apply(reply)).toMatch(/callback number/);
+  });
+});

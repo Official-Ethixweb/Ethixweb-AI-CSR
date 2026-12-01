@@ -451,6 +451,10 @@ const CHANGE_CLAIM = new RegExp(
  * I help you with?", so the caller had to make small talk before getting to
  * the reason they called.
  */
+/** A question for the address or a number; see callsBackLater. */
+const DETAIL_ASK =
+  /\b(?:address|street|zip|(?:phone|callback|call-back|call back|contact|best|good) number|number (?:to|where|for|i can)|reach you)\b/i;
+
 const SMALL_TALK_QUESTION =
   /^(?:(?:and )?how about you|and you|how are you(?: doing)?(?: today)?|how(?:'s| is) your day(?: going)?|how(?:'s| has) your day been)\??$/i;
 
@@ -541,6 +545,7 @@ export type GuardAction =
   | "stock_opener"
   | "meta_leak"
   | "question_after_safety_line"
+  | "detail_ask_after_call_back"
   | "call_promised_to_texter"
   | "timing_promise"
   | "change_claim"
@@ -1013,6 +1018,14 @@ export class OutputGuard {
      * wording made it worse, so a coupon nobody asked about is dropped here.
      */
     private readonly couponAllowed = true,
+    /**
+     * The caller said they, or someone they named, will call back with the
+     * details. 2026-12-01 live call: right after "your dad can call back any
+     * time on this number", Grace asked "Can I get your callback number just
+     * in case?" though the note said to ask nothing else, and caller ID
+     * already has it. An older caller hears that as not being listened to.
+     */
+    private readonly callsBackLater = false,
   ) {
     this.spokeAlready = alreadySpokeThisTurn;
     /**
@@ -1320,6 +1333,10 @@ export class OutputGuard {
       }
       if (this.noQuestions && isQuestion(sentence)) {
         this.actions.push("question_after_safety_line");
+        continue;
+      }
+      if (this.callsBackLater && isQuestion(sentence) && DETAIL_ASK.test(sentence)) {
+        this.actions.push("detail_ask_after_call_back");
         continue;
       }
       if (this.prefersText && TEAM_WILL_CALL.test(sentence)) {

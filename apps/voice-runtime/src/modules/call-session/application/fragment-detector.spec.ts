@@ -435,3 +435,16 @@ describe("an address announced with nothing after it is still coming", () => {
     expect(addressStillComing("what's your address", "Can I get your name?")).toBe(false);
   });
 });
+
+describe("addressStillComing: a name is not an address (2026-12-01 test call, a 3.5 s wait)", () => {
+  const asked = "What's the service address?";
+  it.each(["no my name is a m a r d double e p s i n g h", "a m a r d double e p"])(
+    "false for %p",
+    (said) => {
+      expect(addressStillComing(said, asked)).toBe(false);
+    },
+  );
+  it.each(["twelve hundred", "one two double five"])("still true for %p", (said) => {
+    expect(addressStillComing(said, asked)).toBe(true);
+  });
+});

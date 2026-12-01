@@ -479,6 +479,21 @@ export function addressStillComing(saidSoFar: string, lastAgentText: string): bo
   if (!hasNumber && !ADDRESS_WORDS.test(saidSoFar)) {
     return false;
   }
+  // 2026-12-01 test call: asked for the address, the caller corrected his
+  // name instead, "no my name is a m a r d double e p s i n g h". "double"
+  // counted as a number, and Grace waited 3.5 s for the rest of an address
+  // that was never coming. A name, or letters with no real number among
+  // them, is not an address.
+  const realNumber = words.some(
+    (word) =>
+      /^\d+$/.test(word) ||
+      (SPOKEN_DIGITS[word] !== undefined && word !== "oh" && word !== "o") ||
+      NUMBER_WORDS.has(word),
+  );
+  const letters = words.filter((word) => /^[a-z]$/.test(word)).length;
+  if (/\bname\b/i.test(saidSoFar) || (!realNumber && letters >= 3)) {
+    return false;
+  }
   if (trailingDigits(words).length === 5) {
     return false;
   }

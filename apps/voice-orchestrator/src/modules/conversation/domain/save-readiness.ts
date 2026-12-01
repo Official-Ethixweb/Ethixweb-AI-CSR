@@ -479,7 +479,11 @@ export function addressAsGivenNote(
   if (agentTexts.filter((text) => ASKED_FOR_ADDRESS.test(text)).length < 2) {
     return null;
   }
-  if (callerTexts.some((text) => DECLINED_ADDRESS.test(text))) {
+  // 2026-12-01 live call: "my dad will call you after like three minutes and
+  // he will confirm the street address" was followed by "I have the address
+  // as Blumpton" (the business name, misheard). A caller who said the
+  // address comes later has given none.
+  if (callerTexts.some((text) => DECLINED_ADDRESS.test(text) || callsBackLater(text))) {
     return null;
   }
   const latest = (callerTexts.at(-1) ?? "").trim();
@@ -492,8 +496,9 @@ export function addressAsGivenNote(
   if (
     QUESTION_START.test(latest) ||
     !callerTexts.some((text) =>
+      // "three minutes", "two days" are times, not house numbers.
       /\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)\b/i.test(
-        text,
+        text.replace(/\b(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|few|couple(?: of)?)\s+(?:more\s+)?(?:seconds?|minutes?|mins?|hours?|days?|weeks?)\b/gi, " "),
       ),
     )
   ) {

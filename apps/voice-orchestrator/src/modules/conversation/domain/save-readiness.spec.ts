@@ -905,6 +905,35 @@ describe("addressAsGivenNote waits for real address words (2026-12-01 live call)
   it("not when the caller is asking something", () => {
     expect(addressAsGivenNote(["nineteen by twelve", "what's my name"], agent)).toBeNull();
   });
+  // 2026-12-01 14:25 live call: "I have the address as Blumpton", twice.
+  const blumpton = {
+    caller: [
+      "so i have some like i just wanted to know about it all for blumpton",
+      "my name is akash kumar yathav",
+      "will it be fine if if my dad will just call you after like three minutes and he will just confirm you the like a great street address and everything will it be fine",
+      "and i just wanted to know the price or like approximate estimate of that water heater",
+    ],
+    agent: [
+      "Got it, Akash Kumar Yadav, Y-A-D-A-V. Now, can I get your service address, please?",
+      "No problem at all, Akash! Your dad can call back anytime on this number to confirm the address. Can I get your callback number just in case?",
+    ],
+  };
+  it("not when the caller said someone will call back with the address", () => {
+    expect(addressAsGivenNote(blumpton.caller, blumpton.agent)).toBeNull();
+  });
+  it("\"three minutes\" is not a house number", () => {
+    expect(
+      addressAsGivenNote(
+        ["somewhere near the market", "give me like three minutes let me think about it"],
+        agent,
+      ),
+    ).toBeNull();
+  });
+  it("still reads back a real address given in words", () => {
+    expect(
+      addressAsGivenNote(["nineteen by twelve", "six telaknagar near the cashew store seattle"], agent),
+    ).not.toBeNull();
+  });
 });
 
 describe("a caller who will call back can be saved without an address (2026-12-01)", () => {

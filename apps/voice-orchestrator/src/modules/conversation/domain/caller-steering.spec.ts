@@ -1,5 +1,6 @@
 import { problemDescribed } from "./save-readiness";
 import {
+  signsOffToo,
   willCallBackLater,
   answerEarnsTransfer,
   insistsOnAPerson,
@@ -496,5 +497,14 @@ describe("willCallBackLater with filler words (2026-12-01 second test call)", ()
   });
   it("still false for 'just like call me back after five'", () => {
     expect(willCallBackLater(["just like call me back after five"])).toBe(false);
+  });
+});
+
+describe("signsOffToo (QA feel-08)", () => {
+  it("is true for a call-back that ends in bye", () => {
+    expect(signsOffToo("okay i will like call you after some time see you bye")).toBe(true);
+  });
+  it("is false for a call-back with no goodbye", () => {
+    expect(signsOffToo("can i just call you like after some time")).toBe(false);
   });
 });

@@ -8,6 +8,8 @@ import { OutputGuard } from "../domain/output-guard";
 import { detailsForTheTeam } from "../domain/details-for-the-team";
 import { mentionsGasLeak } from "../domain/gas-leak";
 import {
+  CALLS_BACK_LATER_BYE_NOTE,
+  signsOffToo,
   willCallBackLater,
   CALLS_BACK_LATER_NOTE,
   asksGracesName,
@@ -1024,7 +1026,9 @@ export class HandleTurnUseCase {
         Boolean(notes.street),
       )} ${annotatedTranscript}`;
     } else if (callsBackLater) {
-      annotatedTranscript = `${CALLS_BACK_LATER_NOTE} ${annotatedTranscript}`;
+      annotatedTranscript = `${
+        signsOffToo(command.transcript) ? CALLS_BACK_LATER_BYE_NOTE : CALLS_BACK_LATER_NOTE
+      } ${annotatedTranscript}`;
     } else if (upsetWantsPerson) {
       annotatedTranscript = `${UPSET_TRANSFER_NOTE} ${annotatedTranscript}`;
     } else if (soliciting) {

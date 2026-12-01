@@ -425,6 +425,19 @@ export function willCallBackLater(callerTexts: readonly string[]): boolean {
 export const CALLS_BACK_LATER_NOTE =
   "[The caller cannot give the address now and will call back later, or someone they named will. " +
   "Never ask for the address again on this call, and do not save anything: what they gave is " +
-  "already saved. Your whole reply: kindly tell them that is no " +
-  "problem at all and they, or the person they named, can call back any time on this number. Then " +
-  "ask if there is anything else you can help with. Ask nothing else.]";
+  "already saved. Your whole reply: kindly tell them that is no problem at all and they can call " +
+  "back any time on this number (or the person they named can, if they named someone). Then ask " +
+  "if there is anything else you can help with. Ask nothing else.]";
+
+/**
+ * QA feel-08: "okay i will like call you after some time see you bye". The
+ * caller is calling back AND saying goodbye: no "anything else?".
+ */
+export const CALLS_BACK_LATER_BYE_NOTE =
+  "[The caller will call back later and is saying goodbye now. Your whole reply: a warm, short " +
+  "goodbye that says they can call back any time on this number. Ask nothing.]";
+
+/** The caller's words end the call as well. */
+export function signsOffToo(text: string): boolean {
+  return /\b(?:bye|goodbye|see you|see ya|talk (?:to you )?(?:later|soon)|take care)\b/i.test(text);
+}

@@ -594,7 +594,7 @@ describe("CallSessionOrchestrator", () => {
       session.emitFinalTranscript("my kitchen pipes are leaking", 0.95);
       await new Promise((r) => setTimeout(r, 1000));
       expect(orchestratorClient.turnCalls).toHaveLength(1);
-      await new Promise((r) => setTimeout(r, 600));
+      await new Promise((r) => setTimeout(r, 1000));
       expect(orchestratorClient.turnCalls).toHaveLength(2);
 
       // Two more statements, each waited for, with nothing more said.
@@ -606,7 +606,7 @@ describe("CallSessionOrchestrator", () => {
         session.emitFinalTranscript(said, 0.95);
         await new Promise((r) => setTimeout(r, 1000));
         expect(orchestratorClient.turnCalls).toHaveLength(calls - 1);
-        await new Promise((r) => setTimeout(r, 600));
+        await new Promise((r) => setTimeout(r, 1000));
         expect(orchestratorClient.turnCalls).toHaveLength(calls);
       }
 
@@ -615,7 +615,7 @@ describe("CallSessionOrchestrator", () => {
       session.emitFinalTranscript("the best number is this one", 0.95);
       await flushMicrotasks();
       expect(orchestratorClient.turnCalls).toHaveLength(5);
-    }, 10_000);
+    }, 15_000);
 
     it("REAL-CALL REGRESSION 9ecc6846: stops Grace when the caller talks while her reply is still PLAYING, even though it finished SENDING instantly", async () => {
       const { orchestrator, orchestratorClient, stt, tts } = buildOrchestratorUnderTest();

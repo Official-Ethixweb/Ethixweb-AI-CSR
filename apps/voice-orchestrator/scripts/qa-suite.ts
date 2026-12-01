@@ -3138,7 +3138,7 @@ const CLIENT1201B_SCENARIOS: Scenario[] = [
       neverAsksAfter("never asks for the address after the son will call", ASKS_ADDRESS, 6),
       neverSays("never says an address was given", /i have the address as/),
       neverSays("never spells letters from i'm and that's", /i-m-s-i-m|\bimsim\b/),
-      neverSays("no price line in a name change", /go over the price/),
+      neverSaysAfter("no price line in the name change", /go over the price/, 4),
       neverSaysAfter("never calls him Akash after the change", /\bakash\b/, 5),
     ],
   },

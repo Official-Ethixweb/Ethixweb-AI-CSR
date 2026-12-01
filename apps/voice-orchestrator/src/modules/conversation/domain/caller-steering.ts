@@ -422,13 +422,25 @@ const CALLS_BACK_LATER =
 /** The caller will call back later, said now or within their last three turns while saying little else. */
 export function willCallBackLater(callerTexts: readonly string[]): boolean {
   const latest = callerTexts.at(-1) ?? "";
-  if (CALLS_BACK_LATER.test(latest)) {
+  if (callsBackLater(latest)) {
     return true;
   }
   return (
     latest.trim().split(/\s+/).length <= 4 &&
-    callerTexts.slice(-4, -1).some((text) => CALLS_BACK_LATER.test(text))
+    callerTexts.slice(-4, -1).some((text) => callsBackLater(text))
   );
+}
+
+/**
+ * 2026-12-01 test call: "can i just call you like after some time" was
+ * missed for the "like" in the middle. Fillers are taken out first.
+ */
+function callsBackLater(text: string): boolean {
+  const plain = text
+    .toLowerCase()
+    .replace(/\b(?:like|just|um+|uh+|maybe|probably|actually|kind of|sort of|you know|basically|i mean)\b/g, " ")
+    .replace(/\s+/g, " ");
+  return CALLS_BACK_LATER.test(plain);
 }
 
 export const CALLS_BACK_LATER_NOTE =

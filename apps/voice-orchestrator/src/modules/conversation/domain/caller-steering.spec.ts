@@ -484,3 +484,17 @@ describe("willCallBackLater (2026-12-01 live call: an older caller asked for the
     expect(willCallBackLater(["my son will call you later", "yes"])).toBe(true);
   });
 });
+
+describe("willCallBackLater with filler words (2026-12-01 second test call)", () => {
+  it.each([
+    "can i just call you like after some time i'm just feeling a little",
+    "i'll um call you back like tomorrow",
+    "maybe i'll just call you later",
+    "my son will like call you",
+  ])("true for %p", (text) => {
+    expect(willCallBackLater([text])).toBe(true);
+  });
+  it("still false for 'just like call me back after five'", () => {
+    expect(willCallBackLater(["just like call me back after five"])).toBe(false);
+  });
+});

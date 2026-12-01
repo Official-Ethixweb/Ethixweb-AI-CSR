@@ -292,9 +292,15 @@ function nameBlockedReason({ name, callerTexts, agentTexts, priorAgentTexts }: A
   return NAME_NOT_READ_BACK_ERROR;
 }
 
-/** "Yash, Y-A-S-H" and "y a s h" both give "yash". */
+/**
+ * "Yash, Y-A-S-H" and "y a s h" both give "yash".
+ * 2026-12-01 live call: "that's A-K-A-S-H" gave "sakash", the "s" of
+ * "that's" taken as a letter, so the name never counted as read back and
+ * the call-back save was refused five times. Contractions go first.
+ */
 function letterRuns(text: string): string[] {
-  return (text.match(/\b[a-z](?:[\s,.-]+[a-z]\b)+/gi) ?? []).map((run) =>
+  const plain = text.replace(/[a-z]+['’][a-z]+/gi, " ");
+  return (plain.match(/\b[a-z](?:[\s,.-]+[a-z]\b)+/gi) ?? []).map((run) =>
     run.replace(/[^a-z]/gi, "").toLowerCase(),
   );
 }

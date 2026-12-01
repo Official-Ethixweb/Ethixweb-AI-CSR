@@ -85,6 +85,23 @@ describe("saveBlockedReason (client feedback: no submitting before name and addr
       ).toBe("name_not_read_back");
     });
 
+    it("2026-12-01 live call: \"that's A-K-A-S-H\" counts, the 's of that's is not a letter", () => {
+      const texts = [
+        ...base.agentTexts,
+        readback,
+        "Thanks, Akash! Just to confirm, that's A-K-A-S-H, last name K-U-M-A-R Y-A-T-H-A-V. Is that correct?",
+      ];
+      expect(
+        saveBlockedReason({
+          ...ready,
+          callerTexts: [...ready.callerTexts, "my name is akash kumar yathav"],
+          name: { first: "Akash", last: "Kumar Yadav" },
+          agentTexts: texts,
+          priorAgentTexts: texts,
+        }),
+      ).toBeNull();
+    });
+
     it("allows it once Grace spelled it in an earlier reply, or the caller spelled it", () => {
       const spelled = "So that's Pigeon, P-I-G-E-O-N, Stink, at 1200 Pine Street?";
       expect(

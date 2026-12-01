@@ -1,6 +1,7 @@
 import { problemDescribed } from "./save-readiness";
 import {
   signsOffToo,
+  alreadyToldCallBack,
   willCallBackLater,
   answerEarnsTransfer,
   insistsOnAPerson,
@@ -506,5 +507,19 @@ describe("signsOffToo (QA feel-08)", () => {
   });
   it("is false for a call-back with no goodbye", () => {
     expect(signsOffToo("can i just call you like after some time")).toBe(false);
+  });
+});
+
+describe("alreadyToldCallBack (2026-12-01 live call: the call-back line said twice)", () => {
+  it("sees the earlier line", () => {
+    expect(
+      alreadyToldCallBack([
+        "No problem at all, Akash! Your dad can call back anytime on this number to confirm the address.",
+      ]),
+    ).toBe(true);
+    expect(alreadyToldCallBack(["You or someone else can call back any time on this number."])).toBe(true);
+  });
+  it("not before it was said", () => {
+    expect(alreadyToldCallBack(["Can I get your service address, please?"])).toBe(false);
   });
 });

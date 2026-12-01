@@ -9,6 +9,8 @@ import { detailsForTheTeam } from "../domain/details-for-the-team";
 import { mentionsGasLeak } from "../domain/gas-leak";
 import {
   CALLS_BACK_LATER_BYE_NOTE,
+  CALLS_BACK_LATER_AGAIN_NOTE,
+  alreadyToldCallBack,
   signsOffToo,
   willCallBackLater,
   CALLS_BACK_LATER_NOTE,
@@ -1028,7 +1030,11 @@ export class HandleTurnUseCase {
       )} ${annotatedTranscript}`;
     } else if (callsBackLater) {
       annotatedTranscript = `${
-        signsOffToo(command.transcript) ? CALLS_BACK_LATER_BYE_NOTE : CALLS_BACK_LATER_NOTE
+        signsOffToo(command.transcript)
+          ? CALLS_BACK_LATER_BYE_NOTE
+          : alreadyToldCallBack(agentTextsSoFar)
+            ? CALLS_BACK_LATER_AGAIN_NOTE
+            : CALLS_BACK_LATER_NOTE
       } ${annotatedTranscript}`;
     } else if (upsetWantsPerson) {
       annotatedTranscript = `${UPSET_TRANSFER_NOTE} ${annotatedTranscript}`;

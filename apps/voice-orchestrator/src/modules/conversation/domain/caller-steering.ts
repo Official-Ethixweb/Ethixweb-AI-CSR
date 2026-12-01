@@ -430,6 +430,20 @@ export const CALLS_BACK_LATER_NOTE =
   "if there is anything else you can help with. Ask nothing else.]";
 
 /**
+ * 2026-12-01 live call: the caller said again that his father would call
+ * back, and Grace said "Your dad can call back anytime on this number to
+ * confirm the address" a second time, word for word. Once is enough.
+ */
+export const CALLS_BACK_LATER_AGAIN_NOTE =
+  "[You already told the caller it is fine to call back. Do not say it again. Your whole reply: " +
+  "\"Yes, that's all set.\" then ask if there is anything else you can help with. Nothing else.]";
+
+/** Grace already told the caller they can call back. */
+export function alreadyToldCallBack(agentTexts: readonly string[]): boolean {
+  return agentTexts.some((text) => /\bcall(?:s|ing)? (?:us )?back (?:any ?time|whenever|later)\b/i.test(text));
+}
+
+/**
  * QA feel-08: "okay i will like call you after some time see you bye". The
  * caller is calling back AND saying goodbye: no "anything else?".
  */

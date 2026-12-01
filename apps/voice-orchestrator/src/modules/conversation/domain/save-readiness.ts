@@ -429,10 +429,50 @@ function addressBlockedReason({ callerTexts, agentTexts, address }: Args) {
     return null;
   }
   const timesAsked = agentTexts.filter((text) => ASKED_FOR_ADDRESS.test(text)).length;
-  if (timesAsked >= 3) {
+  if (timesAsked >= 3 || agentTexts.some((text) => AS_GIVEN_READBACK.test(text))) {
     return null;
   }
   return ADDRESS_NEEDED_ERROR;
+}
+
+/** How Grace reads back an address the parser could not take apart; see addressAsGivenNote. */
+const AS_GIVEN_READBACK = /\bI have the address as\b/i;
+
+/**
+ * 2026-12-01 test call: "nineteen by twelve", "six telaknagar", "near the
+ * cashew store seattle". Grace asked for "the full street address,
+ * including the street name" three times in nearly the same words, then
+ * saved "19 Telaknagar" without ever saying it back. After two asks, the
+ * caller has given it as best they can: Grace says it back once in their
+ * words, and the plumber confirms the rest on the callback.
+ */
+export function addressAsGivenNote(
+  callerTexts: readonly string[],
+  agentTexts: readonly string[],
+): string | null {
+  if (extractStreet(callerTexts.join(" . ")) !== null) {
+    return null;
+  }
+  if (agentTexts.some((text) => AS_GIVEN_READBACK.test(text))) {
+    return null;
+  }
+  if (agentTexts.filter((text) => ASKED_FOR_ADDRESS.test(text)).length < 2) {
+    return null;
+  }
+  if (callerTexts.some((text) => DECLINED_ADDRESS.test(text))) {
+    return null;
+  }
+  const latest = (callerTexts.at(-1) ?? "").trim();
+  if (latest.split(/\s+/).length < 2 || /^(?:yes|yeah|no|okay|ok|sure)\b/i.test(latest)) {
+    return null;
+  }
+  return (
+    "[You have asked for the address twice and the caller has given it as best they can. Do " +
+    "not ask for it again or ask for a street name. Your whole reply: say \"I have the address " +
+    "as\" followed by the address in the caller's own words (house number, street or area, " +
+    "landmark, city), and ask if that is right. Once they confirm, save it with createCustomer, " +
+    "putting what they said in street. The plumber will confirm the exact address on the call.]"
+  );
 }
 
 const NAME_ASKED =
@@ -746,6 +786,7 @@ export function saveCannotSucceedYet(
   if (
     !streetKnown &&
     !callerTexts.some((text) => DECLINED_ADDRESS.test(text)) &&
+    !agentTexts.some((text) => AS_GIVEN_READBACK.test(text)) &&
     agentTexts.filter((text) => ASKED_FOR_ADDRESS.test(text)).length < 3
   ) {
     return "address_needed";

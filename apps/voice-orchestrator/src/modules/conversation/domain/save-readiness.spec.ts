@@ -9,6 +9,7 @@ import {
   zipMissingNote,
   NUMBER_ASKED,
   saveCannotSucceedYet,
+  addressAsGivenNote,
 } from "./save-readiness";
 
 const asked = "Is the number you're calling from the best number to reach you?";
@@ -802,5 +803,50 @@ describe("saveCannotSucceedYet (2026-12-01 test call: five refused saves)", () =
         "Is 2-0-6-5-5-5-0-1-4-7 the best number to reach you?",
       ]),
     ).toBeNull();
+  });
+});
+
+describe("addressAsGivenNote (2026-12-01 test call: the address asked three times)", () => {
+  const caller = [
+    "my kitchen pipes are leaking",
+    "my name is john akash",
+    "nineteen by twelve",
+    "seattle",
+    "six telaknagar",
+  ];
+  const agent = [
+    "Can I have your name, please?",
+    "Thanks, John! Can you please provide the street address where the inspection is needed?",
+    "I need the full street address, including the street name. Can you provide that?",
+  ];
+  const readback =
+    "I have the address as 19/12, 6 Telaknagar, near the cashew store, Seattle. Is that right?";
+
+  it("after two asks, says it back in the caller's words instead of asking again", () => {
+    expect(addressAsGivenNote(caller, agent)).toContain('"I have the address as"');
+  });
+
+  it("not after one ask", () => {
+    expect(addressAsGivenNote(caller.slice(0, 4), agent.slice(0, 2))).toBeNull();
+  });
+
+  it("not once it has been said back", () => {
+    expect(addressAsGivenNote([...caller, "yes"], [...agent, readback])).toBeNull();
+  });
+
+  it("not for an address the parser understands", () => {
+    expect(addressAsGivenNote(["it's 1234 main street"], agent)).toBeNull();
+  });
+
+  it("lets the save through once the caller's words were said back", () => {
+    const blocked = saveBlockedReason({
+      callerTexts: [...caller, "yes"],
+      agentTexts: [...agent, readback],
+      address: { street: "19/12 Telaknagar near the cashew store", city: "Seattle" },
+    });
+    expect(blocked?.error).not.toBe("address_needed");
+    expect(saveCannotSucceedYet([...caller, "yes"], [...agent, readback])).not.toBe(
+      "address_needed",
+    );
   });
 });

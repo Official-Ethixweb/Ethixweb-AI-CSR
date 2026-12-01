@@ -37,6 +37,7 @@ import {
   nameAndAddressNotReadBackError,
   leadProblemBlockedReason,
   problemDescribed,
+  addressAsGivenNote,
   saveBlockedReason,
   saveCannotSucceedYet,
   shouldNudgeForCallbackNumber,
@@ -823,6 +824,11 @@ export class HandleTurnUseCase {
     const directive = (note: string): string => (owesAnAnswer ? answerFirst(note) : note);
     // See ADDRESS_NOT_HEARD_NOTE.
     const addressNotHeard = !notes.street && SAYS_ADDRESS_GIVEN.test(command.transcript);
+    // See addressAsGivenNote.
+    const addressAsGiven =
+      isTrailingOff || wantsItAgain || pendingReadback || addressDisputed || addressNotHeard
+        ? null
+        : addressAsGivenNote(callerTextsSoFar, agentTextsSoFar);
     // See IN_DANGER. Above every other note: nothing else matters this turn.
     const inDanger = IN_DANGER.test(command.transcript);
     // See gas-leak.ts. The safety line is said once per call, first.
@@ -972,6 +978,7 @@ export class HandleTurnUseCase {
       nameRepeated !== null ||
       addressDisputed !== null ||
       addressNotHeard ||
+      addressAsGiven !== null ||
       zipNeeded !== null ||
       needsName ||
       needsCallbackNumber ||
@@ -1026,6 +1033,8 @@ export class HandleTurnUseCase {
       annotatedTranscript = `${directive(addressDisputed)} ${annotatedTranscript}`;
     } else if (addressNotHeard) {
       annotatedTranscript = `${ADDRESS_NOT_HEARD_NOTE} ${annotatedTranscript}`;
+    } else if (addressAsGiven) {
+      annotatedTranscript = `${directive(addressAsGiven)} ${annotatedTranscript}`;
     } else if (needsName) {
       // Client feedback: a call could run several turns of triage without
       // ever asking for the caller's name, and prompt wording alone did not

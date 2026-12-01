@@ -1423,3 +1423,25 @@ describe("OutputGuard: Grace's own reasoning is never spoken", () => {
     expect(new OutputGuard().apply("Could you say that again? I didn't catch it.")).toContain("say that again");
   });
 });
+
+describe("a name or contact detail update is not a schedule change (2026-12-01 test call)", () => {
+  it.each([
+    "I've updated your name to Akash Kumar.",
+    "I'll update your phone number.",
+    "I can change your address.",
+  ])("keeps %p", (reply) => {
+    expect(new OutputGuard().apply(reply)).toBe(reply);
+  });
+
+  it("keeps a change that names the caller", () => {
+    const guard = new OutputGuard([], false, "", "Akash Kumar", null, false, ["akash", "kumar"]);
+    expect(guard.apply("I can change that to Akash Kumar.")).toBe("I can change that to Akash Kumar.");
+  });
+
+  it.each(["I've updated your appointment to Thursday.", "I'll cancel that for you now."])(
+    "still stops %p",
+    (reply) => {
+      expect(new OutputGuard().apply(reply)).toContain("I can't change appointments from here");
+    },
+  );
+});

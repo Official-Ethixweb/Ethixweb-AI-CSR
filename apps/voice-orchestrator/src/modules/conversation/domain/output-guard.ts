@@ -887,6 +887,23 @@ export class OutputGuard {
   /** `recentAgentReplies`: Grace's last few replies this call, oldest first. */
   /** `alreadySpokeThisTurn`: an earlier pass of this same turn already said something. */
   /** `callerName`: the first name the caller gave THIS call, when one is known — see NOT_A_VOCATIVE_NAME. */
+  /**
+   * 2026-12-01 test call: the caller asked to change their name, Grace said
+   * she had updated it, and the change-claim check swapped that for "I can't
+   * change appointments from here". Updating a name, number or address is
+   * Grace's own job (createCustomer), not a schedule change.
+   */
+  private aboutCallerDetails(plain: string): boolean {
+    if (/\b(?:appointment|visit|booking|slot|schedule|calendar|time|day|date|cancel\w*|resched\w*)\b/i.test(plain)) {
+      return false;
+    }
+    if (/\b(?:name|spelling|spelled|phone|number|address|street|zip|email|details|info(?:rmation)?)\b/i.test(plain)) {
+      return true;
+    }
+    const words: string[] = plain.toLowerCase().match(/[a-z']+/g) ?? [];
+    return this.nameWords.some((word) => word.length >= 2 && words.includes(word.toLowerCase()));
+  }
+
   constructor(
     recentAgentReplies: readonly string[] = [],
     alreadySpokeThisTurn = false,
@@ -1445,7 +1462,7 @@ export class OutputGuard {
         }
         continue;
       }
-      if (CHANGE_CLAIM.test(plain) && !CHANGE_HEDGE.test(plain)) {
+      if (CHANGE_CLAIM.test(plain) && !CHANGE_HEDGE.test(plain) && !this.aboutCallerDetails(plain)) {
         this.actions.push("change_claim");
         if (!this.used.has(SAFE_CHANGE_LINE)) {
           this.used.add(SAFE_CHANGE_LINE);

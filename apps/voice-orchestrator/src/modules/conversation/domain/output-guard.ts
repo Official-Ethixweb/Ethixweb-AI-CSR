@@ -445,6 +445,15 @@ const CHANGE_CLAIM = new RegExp(
  * left wondering what they are agreeing to. A bare "Is that correct?" after
  * nothing but a pleasantry is dropped.
  */
+/**
+ * 2026-12-01 test call: "hi grace how are you" got "I'm doing well, thanks!
+ * How about you?" The one-question rule had kept that and dropped "What can
+ * I help you with?", so the caller had to make small talk before getting to
+ * the reason they called.
+ */
+const SMALL_TALK_QUESTION =
+  /^(?:(?:and )?how about you|and you|how are you(?: doing)?(?: today)?|how(?:'s| is) your day(?: going)?|how(?:'s| has) your day been)\??$/i;
+
 const BARE_CONFIRMATION =
   /^(?:is that (?:correct|right|okay|ok)|did i get that right|does that sound right)\??$/i;
 const PLEASANTRY =
@@ -552,6 +561,7 @@ export type GuardAction =
   | "after_confirmation"
   | "repeat_anything_else"
   | "orphan_confirmation"
+  | "small_talk_question"
   | "unasked_coupon";
 
 /**
@@ -1278,6 +1288,11 @@ export class OutputGuard {
     const hasRealContent = sentences.some(
       (candidate) => words(candidate) !== "" && !isOnlyAStockOpener(candidate),
     );
+    // See SMALL_TALK_QUESTION: with a real question in the reply, the
+    // "how about you?" goes, so the one-question rule keeps the real one.
+    const hasRealQuestion = sentences.some(
+      (candidate) => isQuestion(candidate) && !SMALL_TALK_QUESTION.test(candidate.trim()),
+    );
     for (let sentence of sentences) {
       if (hasRealContent && isOnlyAStockOpener(sentence)) {
         this.actions.push("stock_opener");
@@ -1544,6 +1559,10 @@ export class OutputGuard {
       // nothing she adds after it can be anything but noise.
       if (this.confirmationAsked) {
         this.actions.push("after_confirmation");
+        continue;
+      }
+      if (hasRealQuestion && SMALL_TALK_QUESTION.test(sentence.trim())) {
+        this.actions.push("small_talk_question");
         continue;
       }
       // See BARE_CONFIRMATION.

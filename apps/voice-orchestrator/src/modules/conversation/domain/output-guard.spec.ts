@@ -1507,3 +1507,16 @@ describe("a bare 'Is that correct?' after only a pleasantry (2026-12-01 live cal
     expect(new OutputGuard().apply(reply)).toBe(reply);
   });
 });
+
+describe("small talk gives way to the real question (2026-12-01 test call)", () => {
+  it("drops 'How about you?' when the reply asks how to help", () => {
+    expect(
+      new OutputGuard().apply("I'm doing well, thanks! How about you? What can I help you with today?").trim(),
+    ).toBe("I'm doing well, thanks! What can I help you with today?");
+  });
+  it("keeps it when it is the only question", () => {
+    expect(new OutputGuard().apply("I'm doing well, thanks! How about you?")).toBe(
+      "I'm doing well, thanks! How about you?",
+    );
+  });
+});

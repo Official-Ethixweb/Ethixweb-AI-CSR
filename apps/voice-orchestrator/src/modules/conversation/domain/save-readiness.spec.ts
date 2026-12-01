@@ -10,6 +10,7 @@ import {
   NUMBER_ASKED,
   saveCannotSucceedYet,
   addressAsGivenNote,
+  numberDeclinedNote,
 } from "./save-readiness";
 
 const asked = "Is the number you're calling from the best number to reach you?";
@@ -848,5 +849,28 @@ describe("addressAsGivenNote (2026-12-01 test call: the address asked three time
     expect(saveCannotSucceedYet([...caller, "yes"], [...agent, readback])).not.toBe(
       "address_needed",
     );
+  });
+});
+
+describe("numberDeclinedNote (2026-12-01 test call: a no to the number was skipped)", () => {
+  const asked =
+    "[slowly] Just to confirm, is the number you're calling from, 7-2-oh-7-8-3-2-3-8-5, the best one to reach you?";
+
+  it.each(["no", "nope", "no that's not the best one", "not that number"])(
+    "asks for the right number after %p",
+    (said) => {
+      expect(numberDeclinedNote(said, asked)).toContain("ask what the best number");
+    },
+  );
+
+  it.each(["yes", "no no yes it's fine", "no use two oh six five five five oh one four seven", "no 2065550147"])(
+    "says nothing after %p",
+    (said) => {
+      expect(numberDeclinedNote(said, asked)).toBeNull();
+    },
+  );
+
+  it("says nothing when the last question was not about the number", () => {
+    expect(numberDeclinedNote("no", "Is the leak still going right now?")).toBeNull();
   });
 });

@@ -38,6 +38,7 @@ import {
   leadProblemBlockedReason,
   problemDescribed,
   addressAsGivenNote,
+  numberDeclinedNote,
   saveBlockedReason,
   saveCannotSucceedYet,
   shouldNudgeForCallbackNumber,
@@ -824,6 +825,11 @@ export class HandleTurnUseCase {
     const directive = (note: string): string => (owesAnAnswer ? answerFirst(note) : note);
     // See ADDRESS_NOT_HEARD_NOTE.
     const addressNotHeard = !notes.street && SAYS_ADDRESS_GIVEN.test(command.transcript);
+    // See numberDeclinedNote.
+    const numberDeclined =
+      isTrailingOff || wantsItAgain
+        ? null
+        : numberDeclinedNote(command.transcript, agentTextsSoFar.at(-1));
     // See addressAsGivenNote.
     const addressAsGiven =
       isTrailingOff || wantsItAgain || pendingReadback || addressDisputed || addressNotHeard
@@ -973,6 +979,7 @@ export class HandleTurnUseCase {
       isTrailingOff ||
       wantsItAgain ||
       pendingReadback !== null ||
+      numberDeclined !== null ||
       nameDisputed !== null ||
       nameUpdated !== null ||
       nameRepeated !== null ||
@@ -1023,6 +1030,8 @@ export class HandleTurnUseCase {
       annotatedTranscript = `${REPEAT_NOTE} ${annotatedTranscript}`;
     } else if (pendingReadback) {
       annotatedTranscript = `${directive(pendingReadback)} ${annotatedTranscript}`;
+    } else if (numberDeclined) {
+      annotatedTranscript = `${directive(numberDeclined)} ${annotatedTranscript}`;
     } else if (nameDisputed) {
       annotatedTranscript = `${directive(nameDisputed)} ${annotatedTranscript}`;
     } else if (nameUpdated) {

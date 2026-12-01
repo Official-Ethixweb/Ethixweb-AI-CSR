@@ -799,3 +799,33 @@ export function saveCannotSucceedYet(
   }
   return null;
 }
+
+/**
+ * 2026-12-01 test call: asked "is 7-2-0-... the best one to reach you?", the
+ * caller said "no", and Grace went straight on to spelling the name. A bare
+ * no to the number question is answered first: which number, then.
+ */
+export function numberDeclinedNote(
+  latestCallerText: string,
+  lastAgentText: string | undefined,
+): string | null {
+  if (!lastAgentText || !NUMBER_ASKED.test(lastAgentText) || !/\?\s*$/.test(lastAgentText.trim())) {
+    return null;
+  }
+  const latest = latestCallerText.trim().toLowerCase();
+  const numberWords = latest.match(/\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b/g) ?? [];
+  if (/\d/.test(latest) || numberWords.length >= 3) {
+    return null;
+  }
+  if (!/^(?:no|nope|nah|not really|that'?s not (?:it|right|the (?:best|right) (?:one|number))|wrong number|not that (?:one|number))\b/.test(latest)) {
+    return null;
+  }
+  if (/\b(?:yes|yeah|that'?s fine|it'?s fine|it'?s right|right number)\b/.test(latest)) {
+    return null;
+  }
+  return (
+    "[The caller said no to the callback number you read back. Your whole reply: ask what the " +
+    "best number to reach them is. Do not move on to anything else and do not read the old " +
+    "number again.]"
+  );
+}

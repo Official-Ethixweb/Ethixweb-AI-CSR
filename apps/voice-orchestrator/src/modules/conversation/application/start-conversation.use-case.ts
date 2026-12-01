@@ -87,9 +87,14 @@ export function buildOpeningGreeting(businessName: string | null): string {
   // give the high-level problem and their details, and nothing more.
   // "Receptionist" is the role, not a claim to be human: asked directly,
   // Grace still says she is the AI receptionist (see the platform prompt).
+  // 2026-12-01, Akash after a test call: that greeting was 32 words, about
+  // ten seconds before the caller could say anything. "No one wants anyone
+  // to talk this much at the start." The role stays in it ("at the front
+  // desk"); the callback is said once the caller has given the problem
+  // (see the platform prompt), where it answers what happens next.
   return business
-    ? `Hi, thanks for calling ${business}. This is ${name}, the receptionist. I'll take down a few details and get one of our plumbers to call you back. What's going on?`
-    : `Hi, this is ${name}, the receptionist. I'll take down a few details and get someone to call you back. What's going on?`;
+    ? `Thanks for calling ${business}, this is ${name} at the front desk. How can I help?`
+    : `Hi, this is ${name} at the front desk. How can I help?`;
 }
 
 /** How long call setup will wait for the pre-greeting customer lookup before giving up on it. */

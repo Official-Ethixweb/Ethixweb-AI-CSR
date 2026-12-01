@@ -124,7 +124,7 @@ describe("StartConversationUseCase", () => {
       callerAni: "+15551234567",
     });
 
-    expect(greeting).toBe("Hi, thanks for calling All Phase Plumbing. This is Grace, the receptionist. I'll take down a few details and get one of our plumbers to call you back. What's going on?");
+    expect(greeting).toBe("Thanks for calling All Phase Plumbing, this is Grace at the front desk. How can I help?");
     expect(conversation.messages).toEqual([
       { role: "user", content: expect.stringContaining("The call has just connected") },
       { role: "assistant", content: greeting },
@@ -135,21 +135,21 @@ describe("StartConversationUseCase", () => {
   });
 
   it("still greets properly when the business name is unavailable, and never speaks a placeholder", () => {
-    expect(buildOpeningGreeting(null)).toBe("Hi, this is Grace, the receptionist. I'll take down a few details and get someone to call you back. What's going on?");
-    expect(buildOpeningGreeting("   ")).toBe("Hi, this is Grace, the receptionist. I'll take down a few details and get someone to call you back. What's going on?");
+    expect(buildOpeningGreeting(null)).toBe("Hi, this is Grace at the front desk. How can I help?");
+    expect(buildOpeningGreeting("   ")).toBe("Hi, this is Grace at the front desk. How can I help?");
     expect(buildOpeningGreeting("All Phase Plumbing")).not.toMatch(/\[|\]/);
   });
 
   it("speaks the company name without the branch label the business record carries", () => {
     expect(buildOpeningGreeting("All Phase Plumbing — Main Office")).toBe(
-      "Hi, thanks for calling All Phase Plumbing. This is Grace, the receptionist. I'll take down a few details and get one of our plumbers to call you back. What's going on?",
+      "Thanks for calling All Phase Plumbing, this is Grace at the front desk. How can I help?",
     );
     expect(buildOpeningGreeting("Acme Drains - Tacoma")).toBe(
-      "Hi, thanks for calling Acme Drains. This is Grace, the receptionist. I'll take down a few details and get one of our plumbers to call you back. What's going on?",
+      "Thanks for calling Acme Drains, this is Grace at the front desk. How can I help?",
     );
     // A hyphen INSIDE a name is not a branch separator.
     expect(buildOpeningGreeting("Rock-Solid Plumbing")).toBe(
-      "Hi, thanks for calling Rock-Solid Plumbing. This is Grace, the receptionist. I'll take down a few details and get one of our plumbers to call you back. What's going on?",
+      "Thanks for calling Rock-Solid Plumbing, this is Grace at the front desk. How can I help?",
     );
   });
 

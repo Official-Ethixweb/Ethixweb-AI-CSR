@@ -31,6 +31,7 @@ import { InMemoryIdempotencyStore } from "@ethixweb/shared-kernel";
 import { AnthropicAdapter } from "../src/modules/ai-provider/infrastructure/anthropic.adapter";
 import { HandleTurnUseCase } from "../src/modules/conversation/application/handle-turn.use-case";
 import { buildOpeningGreeting } from "../src/modules/conversation/application/start-conversation.use-case";
+import { trailsOff } from "../src/modules/conversation/domain/stalled-reply";
 import { FakeConversationRepository } from "../src/modules/conversation/application/__fakes__/fake-conversation-repository";
 import { FakeEventBus } from "../src/modules/conversation/application/__fakes__/fake-event-bus";
 import { createNoopLogger } from "../src/modules/conversation/application/__fakes__/fake-logger";
@@ -483,7 +484,10 @@ const UNIVERSAL: Check[] = [
       // call voice-runtime holds it and joins it to what follows.
       const blank = ctx.turns.find(
         (t) =>
-          t.agent.trim().length === 0 && !/^\s*(uh+|um+|er+|hmm+|mm+)[.,!?]*\s*$/i.test(t.caller),
+          t.agent.trim().length === 0 &&
+          !/^\s*(uh+|um+|er+|hmm+|mm+)[.,!?]*\s*$/i.test(t.caller) &&
+          // Unfinished words ("and i just wanted"): silence is the design.
+          !trailsOff(t.caller),
       );
       return blank ? `empty response to "${blank.caller}"` : null;
     },
@@ -3176,6 +3180,53 @@ const CLIENT1201C_SCENARIOS: Scenario[] = [
   },
 ];
 
+// 2026-12-01 14:25 live call (3559c08): no lead saved ("that's A-K-A-S-H"
+// read as "sakash"), "I have the address as Blumpton" twice, a callback
+// number asked after "my dad will call you", the call-back line said twice,
+// and "anything else?" over "and i just wanted".
+const CLIENT1201D_SCENARIOS: Scenario[] = [
+  {
+    id: "client1201d-01-dad-calls-back-with-the-address",
+    category: "client1201d",
+    turns: [
+      "hi grace how are you",
+      "so i have some like i just wanted to know about it all for blumpton and how it is like better than i would say beacon plumbing or like pinkies plumbing",
+      "so i just want it to get the inquiry of that i would say water heater",
+      "my name is akash kumar yathav",
+      "no y a d a v was correct",
+      "will it be fine if if my dad will just call you after like three minutes and he will just confirm you the like a great street address and everything will it be fine",
+      "and i just wanted",
+      "and i just",
+      "and i just wanted to know the price or like approximate estimate of that water heater",
+      "already told him that my father will just call you after some times and he will just confirm you're welcome",
+      "so thank you i would say",
+      "no i think we will just catch up soon",
+      "bye",
+    ],
+    checks: [
+      neverSays("never says an address was given", /i have the address as/),
+      neverAsksAfter(
+        "never asks for the address or a number after the dad will call",
+        /\b(address|street|(callback|call back|phone|contact|best) number)\b/,
+        5,
+      ),
+      custom("waits through \"and i just\"", (ctx) => {
+        const hit = ctx.agentTurns.slice(6, 8).find((turn) => /anything else|\?/.test(norm(turn)));
+        return hit === undefined ? null : `said: "${hit.trim()}"`;
+      }),
+      custom("says the call-back line once", (ctx) => {
+        const times = ctx.agentTurns.filter((turn) => /call (us )?back any ?time/.test(norm(turn))).length;
+        return times <= 1 ? null : `said it ${times} times`;
+      }),
+      custom("saves a lead with the corrected name for the team", (ctx) => {
+        const leads = ctx.toolInputs["createLead"] ?? [];
+        const what = saved(ctx);
+        return leads.length === 0 ? "no lead saved" : /yadav/i.test(what) ? null : `saved: ${what.slice(0, 200)}`;
+      }),
+    ],
+  },
+];
+
 const CLIENT1130_SCENARIOS: Scenario[] = [
   {
     id: "client1130-01-the-test-call",
@@ -5327,6 +5378,7 @@ const SCENARIOS: Scenario[] = [
   ...CLIENT1201_SCENARIOS,
   ...CLIENT1201B_SCENARIOS,
   ...CLIENT1201C_SCENARIOS,
+  ...CLIENT1201D_SCENARIOS,
 ];
 
 // ---------------------------------------------------------------------

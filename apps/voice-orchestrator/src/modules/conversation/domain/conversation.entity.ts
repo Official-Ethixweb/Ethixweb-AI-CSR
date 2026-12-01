@@ -168,6 +168,11 @@ export interface Conversation {
    */
   customerDetailsOnFile?: boolean;
   /**
+   * The arguments of the last createCustomer that succeeded this call; see
+   * resaveForNewName in handle-turn.use-case.ts.
+   */
+  savedCustomerArgs?: Record<string, unknown>;
+  /**
    * A mid-call searchCustomer returned a match. Distinct from customerId,
    * which only createCustomer sets: a caller already on file is not a cold
    * call, so the 2026-11-11 transfer screen does not apply to them.

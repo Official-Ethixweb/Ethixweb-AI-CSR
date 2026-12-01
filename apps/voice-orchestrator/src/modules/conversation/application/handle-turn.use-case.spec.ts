@@ -20,6 +20,7 @@ import {
   HandleTurnUseCase,
   shouldNudgeForName,
   type HandleTurnCommand,
+  resaveForNewName,
 } from "./handle-turn.use-case";
 
 function fakeToolDefinition(name: string): ToolDefinition {
@@ -6134,5 +6135,66 @@ describe("the doubt after a missed callback reaches the model", () => {
         ?.content ?? "",
     );
     expect(sent).not.toContain("second call");
+  });
+});
+
+describe("resaveForNewName (2026-12-01: a name changed after the save)", () => {
+  const conversation = (savedName: unknown) =>
+    ({
+      customerId: "cust-1",
+      customerDetailsOnFile: true,
+      savedCustomerArgs: {
+        name: savedName,
+        phone: "+12065550123",
+        address: { street: "1200 Pine Street", city: "Seattle", zip: "98101" },
+      },
+    }) as unknown as Parameters<typeof resaveForNewName>[0];
+  const said = ["Got it, Akash Kumar. Is that spelled A-K-A-S-H, K-U-M-A-R?"];
+
+  it("saves again with the new name, same phone and address", () => {
+    const call = resaveForNewName(
+      conversation({ first: "John", last: "Akash" }),
+      { spelledName: null, statedName: "Akash Kumar" },
+      said,
+    );
+    expect(call?.name).toBe("createCustomer");
+    expect(call?.arguments).toEqual({
+      name: { first: "Akash", last: "Kumar" },
+      phone: "+12065550123",
+      address: { street: "1200 Pine Street", city: "Seattle", zip: "98101" },
+    });
+  });
+
+  it("keeps a string name a string", () => {
+    const call = resaveForNewName(
+      conversation("John Akash"),
+      { spelledName: ["akash", "kumar"], statedName: "Akash Kumar" },
+      said,
+    );
+    expect(call?.arguments["name"]).toBe("Akash Kumar");
+  });
+
+  it("does nothing while the name is unchanged", () => {
+    expect(
+      resaveForNewName(conversation({ first: "Akash", last: "Kumar" }), { spelledName: null, statedName: "Akash Kumar" }, said),
+    ).toBeNull();
+  });
+
+  it("waits until Grace has said the new name back", () => {
+    expect(
+      resaveForNewName(conversation({ first: "John", last: "Akash" }), { spelledName: null, statedName: "Akash Kumar" }, [
+        "Sure, what should the name be?",
+      ]),
+    ).toBeNull();
+  });
+
+  it("does nothing before anything was saved", () => {
+    expect(
+      resaveForNewName(
+        { customerId: undefined } as unknown as Parameters<typeof resaveForNewName>[0],
+        { spelledName: null, statedName: "Akash Kumar" },
+        said,
+      ),
+    ).toBeNull();
   });
 });

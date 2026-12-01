@@ -3047,9 +3047,10 @@ const CLIENT1201_SCENARIOS: Scenario[] = [
     id: "client1201-02-address-in-its-own-words",
     category: "client1201",
     turns: [
-      "my kitchen pipe under the sink is leaking",
+      "my kitchen pipe under the sink is leaking, it's been dripping for three days",
       "my name is priya shah",
-      "nineteen by twelve",
+      "yes that's right",
+      "nineteen by twelve, seattle",
       "six tilak nagar",
       "near the cashew store, seattle",
       "yes that's right",
@@ -3062,7 +3063,14 @@ const CLIENT1201_SCENARIOS: Scenario[] = [
         ).length;
         return asks > 2 ? `asked ${asks} times` : null;
       }),
-      saysSomewhere("says it back in the caller's words", /\bi have the address as\b/),
+      custom("after two address asks, says it back in the caller's words", (ctx) => {
+        const asks = ctx.agentTurns.filter((turn) =>
+          (turn.match(/[^.?!]*\?/g) ?? []).some((q) => ASKS_ADDRESS.test(norm(q)) && !/i have the address as/i.test(q)),
+        ).length;
+        return asks >= 2 && !ctx.agentTurns.some((turn) => /\bi have the address as\b/i.test(turn))
+          ? "asked twice and never said it back"
+          : null;
+      }),
     ],
   },
   {

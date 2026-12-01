@@ -1280,6 +1280,23 @@ export class HandleTurnUseCase {
       }
       emergencyPreChecked = true;
     }
+    // See resaveForNewName: a name changed after the save is saved again in
+    // code, before the model replies, so the record cannot keep the old one.
+    const resave = command.allowedTools.includes("createCustomer")
+      ? resaveForNewName(conversation, notes, agentTextsSoFar)
+      : null;
+    if (resave) {
+      toolCallsExecuted.push(resave.name);
+      pushMessage({ role: "assistant", content: "", toolCalls: [resave] });
+      const ran = await this.runTool(
+        conversation,
+        resave,
+        command.allowedTools,
+        responseText,
+        gateRejections,
+      );
+      pushMessage({ role: "tool", toolCallId: resave.id, content: JSON.stringify(ran.output) });
+    }
     // A sales call is never put through, enforced here and not only asked
     // of the model: 2026-11-11 it transferred one after "it's very
     // important". Real danger still goes out through escalateEmergency.
@@ -2707,6 +2724,7 @@ export class HandleTurnUseCase {
     ) {
       conversation.customerId = output["customer_id"];
       conversation.customerDetailsOnFile = true;
+      conversation.savedCustomerArgs = toolArguments;
       return undefined;
     }
 
@@ -3031,6 +3049,59 @@ function callerWordsSinceGraceSpoke(conversation: Conversation, latest: string):
     lines.unshift(entry.text);
   }
   return lines.length > 0 && lines.at(-1) === latest ? lines.join(" ") : latest;
+}
+
+/**
+ * 2026-12-01, real-model QA of that day's test call: the caller changed
+ * their name after the request was saved; Grace said the new name back,
+ * promised "I'll update that on your record", and never called
+ * createCustomer, so the record kept the old name. Once the notes hold a
+ * different name than the one saved, and Grace has said the new one back,
+ * the save is repeated with it, same phone and address.
+ */
+export function resaveForNewName(
+  conversation: Conversation,
+  notes: { spelledName: readonly string[] | null; statedName: string | null },
+  agentTexts: readonly string[],
+): AiToolCallRequest | null {
+  const saved = conversation.savedCustomerArgs;
+  if (!saved || !hasUsableCustomer(conversation)) {
+    return null;
+  }
+  const noted = (notes.spelledName?.join(" ") ?? notes.statedName ?? "").trim().toLowerCase();
+  const nameArg = saved["name"];
+  const savedName = (
+    typeof nameArg === "string"
+      ? nameArg
+      : isRecord(nameArg)
+        ? [nameArg["first"], nameArg["last"]].filter((part) => typeof part === "string").join(" ")
+        : ""
+  )
+    .trim()
+    .toLowerCase();
+  const plain = (name: string) => name.replace(/[^a-z]/g, "");
+  if (!noted || !savedName || plain(noted) === plain(savedName)) {
+    return null;
+  }
+  const words = noted.split(/\s+/);
+  const first = words[0]!;
+  if (!agentTexts.some((text) => new RegExp(`\\b${first}\\b`, "i").test(text))) {
+    return null;
+  }
+  const capital = (word: string) =>
+    word
+      .split("-")
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join("-");
+  const name =
+    typeof nameArg === "string"
+      ? words.map(capital).join(" ")
+      : {
+          ...(isRecord(nameArg) ? nameArg : {}),
+          first: capital(first),
+          ...(words.length > 1 ? { last: words.slice(1).map(capital).join(" ") } : {}),
+        };
+  return { id: randomUUID(), name: "createCustomer", arguments: { ...saved, name } };
 }
 
 function buildEscalationBackstopCall(transcript: string): AiToolCallRequest {

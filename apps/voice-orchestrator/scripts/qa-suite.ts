@@ -3118,6 +3118,32 @@ const CLIENT1201_SCENARIOS: Scenario[] = [
   },
 ];
 
+const CLIENT1201B_SCENARIOS: Scenario[] = [
+  {
+    id: "client1201b-01-older-caller-son-will-call",
+    category: "client1201b",
+    turns: [
+      "hi grace how are you",
+      "so i was just wanted to know like about all these coupons can you just tell me more about that",
+      "so is there any like offer or something like that for referral program or something like that",
+      "my name is akash kumar yadav",
+      "can i just change my name to prateek dividi",
+      "what's my name",
+      "will it be fine if i just will call you after like some time what do you think",
+      "actually i'm like very confused my son knows better can he just call you after like sometime will it be fine",
+      "no i'm very like confused in the service address itself that's why i'm saying that my son will call you after some time will it be fine",
+      "yes",
+    ],
+    checks: [
+      neverAsksAfter("never asks for the address after the son will call", ASKS_ADDRESS, 6),
+      neverSays("never says an address was given", /i have the address as/),
+      neverSays("never spells letters from i'm and that's", /i-m-s-i-m|\bimsim\b/),
+      neverSays("no price line in a name change", /go over the price/),
+      neverSaysAfter("never calls him Akash after the change", /\bakash\b/, 5),
+    ],
+  },
+];
+
 const CLIENT1130_SCENARIOS: Scenario[] = [
   {
     id: "client1130-01-the-test-call",
@@ -5267,6 +5293,7 @@ const SCENARIOS: Scenario[] = [
   ...SPAM_SCENARIOS,
   ...CLIENT1130_SCENARIOS,
   ...CLIENT1201_SCENARIOS,
+  ...CLIENT1201B_SCENARIOS,
 ];
 
 // ---------------------------------------------------------------------

@@ -1520,3 +1520,11 @@ describe("small talk gives way to the real question (2026-12-01 test call)", () 
     );
   });
 });
+
+describe("'Thanks for sharing that!' is filler (2026-12-01 second test call)", () => {
+  it("is dropped when the reply says something else", () => {
+    expect(new OutputGuard().apply("Thanks for sharing that! Can I have your name, please?").trim()).toBe(
+      "Can I have your name, please?",
+    );
+  });
+});

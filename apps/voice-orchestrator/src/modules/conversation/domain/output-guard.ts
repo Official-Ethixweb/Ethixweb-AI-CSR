@@ -894,7 +894,7 @@ const SOFT_WORD_LIMIT = 35;
  * absolutely fine") is untouched.
  */
 const STOCK_OPENER =
-  /^(?:absolutely|certainly|definitely|of course|sure thing|great question|good question|happy to help|i'?d be happy to help)\b[,!.]*\s*/i;
+  /^(?:absolutely|certainly|definitely|of course|sure thing|great question|good question|happy to help|i'?d be happy to help|thanks for sharing(?: that)?)\b[,!.]*\s*/i;
 
 /** True when the sentence is the opener and nothing else ("Great question."). */
 function isOnlyAStockOpener(sentence: string): boolean {

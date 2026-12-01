@@ -435,6 +435,9 @@ function addressBlockedReason({ callerTexts, agentTexts, address }: Args) {
   return ADDRESS_NEEDED_ERROR;
 }
 
+const QUESTION_START =
+  /^(?:what|what'?s|where|when|why|who|how|can|could|will|would|is|are|do|does)\b|\?\s*$/i;
+
 /** How Grace reads back an address the parser could not take apart; see addressAsGivenNote. */
 const AS_GIVEN_READBACK = /\bI have the address as\b/i;
 
@@ -464,6 +467,19 @@ export function addressAsGivenNote(
   }
   const latest = (callerTexts.at(-1) ?? "").trim();
   if (latest.split(/\s+/).length < 2 || /^(?:yes|yeah|no|okay|ok|sure)\b/i.test(latest)) {
+    return null;
+  }
+  // 2026-12-01 live call: "what's my name" after two address asks, with no
+  // address given at all, got "I have the address as you provided it". The
+  // caller has to have said something an address is made of: a number.
+  if (
+    QUESTION_START.test(latest) ||
+    !callerTexts.some((text) =>
+      /\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)\b/i.test(
+        text,
+      ),
+    )
+  ) {
     return null;
   }
   return (

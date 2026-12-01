@@ -874,3 +874,18 @@ describe("numberDeclinedNote (2026-12-01 test call: a no to the number was skipp
     expect(numberDeclinedNote("no", "Is the leak still going right now?")).toBeNull();
   });
 });
+
+describe("addressAsGivenNote waits for real address words (2026-12-01 live call)", () => {
+  const agent = [
+    "Got it, Akash. What's the service address where you need help?",
+    "Sure, I have that as P-R-A-T-E-E-K. What's the service address?",
+  ];
+  it("not when no address was given at all", () => {
+    expect(
+      addressAsGivenNote(["my name is akash kumar yadav", "can i just change my name to prateek dividi", "what's my name"], agent),
+    ).toBeNull();
+  });
+  it("not when the caller is asking something", () => {
+    expect(addressAsGivenNote(["nineteen by twelve", "what's my name"], agent)).toBeNull();
+  });
+});

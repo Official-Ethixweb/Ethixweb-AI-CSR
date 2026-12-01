@@ -1640,3 +1640,26 @@ describe("a name changed later in the call (2026-12-01 test call)", () => {
     expect(notes.statedName).toBe("John Akash");
   });
 });
+
+describe("contractions are not spelled letters (2026-12-01 live call: 'Imsim')", () => {
+  it("keeps the new last name when later words have i'm and that's in them", () => {
+    const turns = [
+      { speaker: "agent", text: "Can I get your name, please?" },
+      { speaker: "caller", text: "my name is akash kumar yadav" },
+      { speaker: "agent", text: "Got it, Akash. What's the service address?" },
+      { speaker: "caller", text: "can i just change my name to prateek dividi" },
+      { speaker: "agent", text: "Sure, I have that as P-R-A-T-E-E-K, D-I-V-I-D-I." },
+      {
+        speaker: "caller",
+        text: "no i'm very like confused in the service address itself that's why i'm saying that my son will call you",
+      },
+      { speaker: "caller", text: "yes" },
+    ];
+    const notes = buildCallNotes(
+      turns.filter((turn) => turn.speaker === "caller").map((turn) => turn.text),
+      turns,
+    );
+    expect(notes.statedName).toBe("Prateek Dividi");
+    expect(notes.spelledName).toBeNull();
+  });
+});

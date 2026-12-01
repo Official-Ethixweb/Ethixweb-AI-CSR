@@ -457,8 +457,20 @@ export function buildCallNotes(
   if (correction) {
     const later = turns.slice(correction.at + 1).filter((turn) => turn.speaker === "caller");
     const laterStated = later.some((turn) => statedNameAt([turn.text]) !== null);
+    // A run of letters said one by one: "k u m a r". 2026-12-01 live call:
+    // "i'm ... that's why i'm" read as the letters i m s i m, and Grace spelled
+    // the new last name as I-M-S-I-M. Contractions are not letters.
     const laterLetters = later
-      .map((turn) => (turn.text.toLowerCase().match(/\b[a-z]\b/g) ?? []).join(""))
+      .map((turn) =>
+        (
+          turn.text
+            .toLowerCase()
+            .replace(/[a-z]+'[a-z]+/g, " ")
+            .match(/\b[a-z](?:[\s,.-]+[a-z]\b){2,}/g) ?? []
+        )
+          .at(-1)
+          ?.replace(/[^a-z]/g, "") ?? "",
+      )
       .filter((letters) => letters.length >= 3)
       .at(-1);
     if (!laterStated) {

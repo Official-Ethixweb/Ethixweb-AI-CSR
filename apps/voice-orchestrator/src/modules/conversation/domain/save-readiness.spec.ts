@@ -8,6 +8,7 @@ import {
   readsBackStreet,
   zipMissingNote,
   NUMBER_ASKED,
+  saveCannotSucceedYet,
 } from "./save-readiness";
 
 const asked = "Is the number you're calling from the best number to reach you?";
@@ -750,5 +751,56 @@ describe("spokenPhoneDigits: someone else's number", () => {
 
   it("a caller's own number is still taken", () => {
     expect(spokenPhoneDigits([manager, "actually my number is 206 220 4471"])).toBe("2062204471");
+  });
+});
+
+describe("saveCannotSucceedYet (2026-12-01 test call: five refused saves)", () => {
+  it("is address_needed before any street is given", () => {
+    expect(
+      saveCannotSucceedYet(["my kitchen pipes are leaking", "my name is john akash"], [
+        "Can I have your name, please?",
+      ]),
+    ).toBe("address_needed");
+  });
+
+  it("is callback_number_not_confirmed once the street is known but the number was never asked", () => {
+    expect(
+      saveCannotSucceedYet(["my name is john akash", "it's 1234 main street seattle 98103"], [
+        "What's the service address?",
+      ]),
+    ).toBe("callback_number_not_confirmed");
+  });
+
+  it("is null once the street is known and the number was asked", () => {
+    expect(
+      saveCannotSucceedYet(["it's 1234 main street seattle 98103", "yes"], [
+        "Is 2-0-6-5-5-5-0-1-4-7 the best number to reach you?",
+      ]),
+    ).toBeNull();
+  });
+
+  it("is null when Grace has said a street back, even if the caller's words did not parse", () => {
+    expect(
+      saveCannotSucceedYet(["fifty three one two one hundred fifty six drive northeast"], [
+        "Just to confirm, that's 5312 156th Drive Northeast?",
+        "Is 2-0-6-5-5-5-0-1-4-7 the best number to reach you?",
+      ]),
+    ).toBeNull();
+  });
+
+  it("is null in a real emergency", () => {
+    expect(saveCannotSucceedYet(["there's water pouring through the ceiling"], [])).toBeNull();
+  });
+
+  it("is null after the address was asked three times", () => {
+    const asked = "What's the street address for the visit?";
+    expect(
+      saveCannotSucceedYet(["near the cashew store"], [
+        asked,
+        asked,
+        asked,
+        "Is 2-0-6-5-5-5-0-1-4-7 the best number to reach you?",
+      ]),
+    ).toBeNull();
   });
 });

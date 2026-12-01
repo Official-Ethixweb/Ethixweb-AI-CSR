@@ -38,6 +38,7 @@ import {
   leadProblemBlockedReason,
   problemDescribed,
   saveBlockedReason,
+  saveCannotSucceedYet,
   shouldNudgeForCallbackNumber,
   zipMissingNote,
 } from "../domain/save-readiness";
@@ -1264,10 +1265,16 @@ export class HandleTurnUseCase {
     // A sales call is never put through, enforced here and not only asked
     // of the model: 2026-11-11 it transferred one after "it's very
     // important". Real danger still goes out through escalateEmergency.
+    // See saveCannotSucceedYet: a save certain to be refused is not offered,
+    // so the turn is one model call, not two.
+    const saveNotReady = hasUsableCustomer(conversation)
+      ? null
+      : saveCannotSucceedYet(callerTextsSoFar, agentTextsSoFar);
     const toolsThisTurn = tools.filter(
       (tool) =>
         !(emergencyPreChecked && tool.name === "escalateEmergency") &&
-        !((soliciting || screenBeforeTransfer) && tool.name === "transferToHuman"),
+        !((soliciting || screenBeforeTransfer) && tool.name === "transferToHuman") &&
+        !(saveNotReady && (tool.name === "createCustomer" || tool.name === "createLead")),
     );
 
     // See IN_DANGER. Not left to the model: 2026-10-25, live test, it said

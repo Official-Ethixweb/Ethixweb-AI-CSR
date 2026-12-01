@@ -723,3 +723,38 @@ export function zipMissingNote(args: {
   }
   return "[You have their street but not the ZIP code. Your whole reply: ask for the ZIP code. Do not read anything back yet. Ask nothing else.]";
 }
+
+/**
+ * 2026-12-01 test call: gpt-4o-mini tried createCustomer on five turns
+ * before the address or the number was settled. Each refusal cost a second
+ * model call, one to two seconds of silence, on a call already slow. When
+ * the save is certain to be refused whatever the model passes, it is not
+ * offered at all. Only refusals that do not depend on the save's own
+ * arguments count: no street from the caller and none said back by Grace,
+ * or a number neither given nor asked about.
+ */
+export function saveCannotSucceedYet(
+  callerTexts: readonly string[],
+  agentTexts: readonly string[],
+): "address_needed" | "callback_number_not_confirmed" | null {
+  if (callerTexts.some((text) => HARD_EMERGENCY.test(text))) {
+    return null;
+  }
+  const streetKnown =
+    extractStreet(callerTexts.join(" . ")) !== null ||
+    agentTexts.some((text) => extractStreet(text) !== null);
+  if (
+    !streetKnown &&
+    !callerTexts.some((text) => DECLINED_ADDRESS.test(text)) &&
+    agentTexts.filter((text) => ASKED_FOR_ADDRESS.test(text)).length < 3
+  ) {
+    return "address_needed";
+  }
+  if (
+    spokenPhoneDigits(callerTexts) === null &&
+    !agentTexts.some((text) => NUMBER_ASKED.test(text))
+  ) {
+    return "callback_number_not_confirmed";
+  }
+  return null;
+}

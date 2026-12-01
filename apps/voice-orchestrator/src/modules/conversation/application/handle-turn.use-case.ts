@@ -836,6 +836,7 @@ export class HandleTurnUseCase {
     const addressNotHeard = !notes.street && SAYS_ADDRESS_GIVEN.test(command.transcript);
     // See willCallBackLater.
     const callsBackLater = !notes.street && willCallBackLater(callerTextsSoFar);
+    const callsBack = callsBackLater;
     // See numberDeclinedNote.
     const numberDeclined =
       isTrailingOff || wantsItAgain
@@ -1318,6 +1319,23 @@ export class HandleTurnUseCase {
         gateRejections,
       );
       pushMessage({ role: "tool", toolCallId: resave.id, content: JSON.stringify(ran.output) });
+    }
+    // See callsBackLaterSave: a caller who will call back with the address
+    // is saved now with what they gave, in code, so the team can follow up.
+    for (const call of callsBack
+      ? callsBackLaterSave(conversation, notes, callerTextsSoFar, command.allowedTools)
+      : []) {
+      // The lead needs the customer id the first save returned.
+      if (call.name === "createLead") {
+        if (!conversation.customerId) {
+          break;
+        }
+        call.arguments["customer_id"] = conversation.customerId;
+      }
+      toolCallsExecuted.push(call.name);
+      pushMessage({ role: "assistant", content: "", toolCalls: [call] });
+      const ran = await this.runTool(conversation, call, command.allowedTools, responseText, gateRejections);
+      pushMessage({ role: "tool", toolCallId: call.id, content: JSON.stringify(ran.output) });
     }
     // A sales call is never put through, enforced here and not only asked
     // of the model: 2026-11-11 it transferred one after "it's very
@@ -3124,6 +3142,68 @@ export function resaveForNewName(
           ...(words.length > 1 ? { last: words.slice(1).map(capital).join(" ") } : {}),
         };
   return { id: randomUUID(), name: "createCustomer", arguments: { ...saved, name } };
+}
+
+/**
+ * 2026-12-01, two test calls: an older caller, confused about the address,
+ * said they (or their son) would call back. Nothing was saved, so the team
+ * had no record of the call at all. The model was told to save what it had
+ * and did not, six runs out of six. With a name and a problem, the customer
+ * (name and the number they called from, no address) and the lead are
+ * saved here, in code, marked as waiting on the address.
+ */
+export function callsBackLaterSave(
+  conversation: Conversation,
+  notes: {
+    spelledName: readonly string[] | null;
+    statedName: string | null;
+    problemInWords?: string | null;
+  },
+  callerTexts: readonly string[],
+  allowedTools: readonly string[],
+): AiToolCallRequest[] {
+  if (
+    conversation.leadId ||
+    !conversation.callerAni ||
+    !allowedTools.includes("createCustomer") ||
+    !allowedTools.includes("createLead") ||
+    !problemDescribed(callerTexts)
+  ) {
+    return [];
+  }
+  const words = notes.spelledName ?? notes.statedName?.toLowerCase().split(/\s+/) ?? [];
+  if (words.length === 0) {
+    return [];
+  }
+  const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+  const calls: AiToolCallRequest[] = [];
+  if (!hasUsableCustomer(conversation)) {
+    calls.push({
+      id: randomUUID(),
+      name: "createCustomer",
+      arguments: {
+        name: {
+          first: capital(words[0]!),
+          ...(words.length > 1 ? { last: words.slice(1).map(capital).join(" ") } : {}),
+        },
+        phone: conversation.callerAni,
+        source: "ai_csr",
+      },
+    });
+  }
+  calls.push({
+    id: randomUUID(),
+    name: "createLead",
+    arguments: {
+      customer_id: conversation.customerId ?? "",
+      problem_summary:
+        `${notes.problemInWords ?? "See the call transcript"}. ` +
+        "The caller will call back with the service address; no address was taken on this call.",
+      priority: "routine",
+      lead_type: "residential",
+    },
+  });
+  return calls;
 }
 
 function buildEscalationBackstopCall(transcript: string): AiToolCallRequest {

@@ -2811,7 +2811,7 @@ export function nameSpelledCorrectionNote(callerTexts: readonly string[]): strin
     return null;
   }
   return (
-    "[The caller corrected their name and spelled it. Your whole reply: a short sorry, then say " +
+    "[The caller corrected their name and spelled it. Your whole reply: \"Sorry about that.\" then " +
     "the name from the call notes once, spelling the first name and then the last name as two " +
     "separate groups of letters, and ask if that is right. Nothing else.]"
   );

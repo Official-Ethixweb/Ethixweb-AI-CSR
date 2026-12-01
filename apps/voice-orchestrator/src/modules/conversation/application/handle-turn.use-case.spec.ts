@@ -22,6 +22,7 @@ import {
   type HandleTurnCommand,
   resaveForNewName,
   goodbyeNote,
+  callsBackLaterSave,
 } from "./handle-turn.use-case";
 
 function fakeToolDefinition(name: string): ToolDefinition {
@@ -6213,5 +6214,57 @@ describe("goodbyeNote (2026-12-01 second test call: two goodbyes)", () => {
   });
   it("is the saved goodbye when the request is saved", () => {
     expect(goodbyeNote(true, "You're all set. Anything else?", true, true)).toContain("request is saved");
+  });
+});
+
+describe("callsBackLaterSave (2026-12-01: an older caller who will call back)", () => {
+  const callerTexts = [
+    "issues in my water heater and i just wanted to be like replaced",
+    "no my name is a m a r d double e p s i n g h",
+    "can i just call you like after some time",
+  ];
+  const notes = {
+    spelledName: ["amardeep", "singh"],
+    statedName: "Amur Deep Singh",
+    problemInWords: "issues in my water heater and i just wanted to be like replaced",
+  };
+  const tools = ["createCustomer", "createLead"];
+
+  it("saves the customer with no address, then a lead marked as waiting on the address", () => {
+    const calls = callsBackLaterSave(
+      { callerAni: "+12065550123" } as unknown as Parameters<typeof callsBackLaterSave>[0],
+      notes,
+      callerTexts,
+      tools,
+    );
+    expect(calls.map((call) => call.name)).toEqual(["createCustomer", "createLead"]);
+    expect(calls[0]!.arguments).toEqual({
+      name: { first: "Amardeep", last: "Singh" },
+      phone: "+12065550123",
+      source: "ai_csr",
+    });
+    expect(String(calls[1]!.arguments["problem_summary"])).toContain("will call back with the service address");
+  });
+
+  it("does nothing once a lead exists", () => {
+    expect(
+      callsBackLaterSave(
+        { callerAni: "+12065550123", leadId: "lead-1" } as unknown as Parameters<typeof callsBackLaterSave>[0],
+        notes,
+        callerTexts,
+        tools,
+      ),
+    ).toEqual([]);
+  });
+
+  it("does nothing without a name", () => {
+    expect(
+      callsBackLaterSave(
+        { callerAni: "+12065550123" } as unknown as Parameters<typeof callsBackLaterSave>[0],
+        { spelledName: null, statedName: null },
+        callerTexts,
+        tools,
+      ),
+    ).toEqual([]);
   });
 });

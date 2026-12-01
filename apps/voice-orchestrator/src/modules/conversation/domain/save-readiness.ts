@@ -1,3 +1,4 @@
+import { callsBackLater } from "./calls-back-later";
 import { extractStreet } from "./address-check";
 import { buildCallNotes, withoutAccents } from "./call-notes";
 import { collapseSpokenDigits } from "./service-area";
@@ -248,7 +249,13 @@ export function saveBlockedReason(args: Args) {
   if (callerTexts.some((text) => HARD_EMERGENCY.test(text))) {
     return null;
   }
-  if (spoken === null && !agentTexts.some((text) => NUMBER_ASKED.test(text))) {
+  // A caller who will call back is reached on the number they are calling
+  // from; they were not asked about it because the call ended early.
+  if (
+    spoken === null &&
+    !agentTexts.some((text) => NUMBER_ASKED.test(text)) &&
+    !callerTexts.some((text) => callsBackLater(text))
+  ) {
     return PHONE_NOT_CONFIRMED_ERROR;
   }
   return nameBlockedReason(args);
@@ -426,6 +433,10 @@ function addressBlockedReason({ callerTexts, agentTexts, address }: Args) {
     return null;
   }
   if (callerTexts.some((text) => DECLINED_ADDRESS.test(text))) {
+    return null;
+  }
+  // See callsBackLater: the address comes on the next call; save the rest now.
+  if (callerTexts.some((text) => callsBackLater(text))) {
     return null;
   }
   const timesAsked = agentTexts.filter((text) => ASKED_FOR_ADDRESS.test(text)).length;
@@ -793,7 +804,7 @@ export function saveCannotSucceedYet(
   callerTexts: readonly string[],
   agentTexts: readonly string[],
 ): "address_needed" | "callback_number_not_confirmed" | null {
-  if (callerTexts.some((text) => HARD_EMERGENCY.test(text))) {
+  if (callerTexts.some((text) => HARD_EMERGENCY.test(text) || callsBackLater(text))) {
     return null;
   }
   const streetKnown =

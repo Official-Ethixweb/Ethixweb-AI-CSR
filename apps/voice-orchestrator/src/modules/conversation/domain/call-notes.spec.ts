@@ -1681,7 +1681,7 @@ describe("a name corrected with its letters (2026-12-01 second test call)", () =
   });
   it("asks for a sorry and one readback in two groups", () => {
     expect(nameSpelledCorrectionNote(["no my name is a m a r d double e p s i n g h"])).toContain(
-      "a short sorry",
+      "Sorry about that.",
     );
   });
   it.each(["my name is d a n a", "no the street is m a i n", "no that's right"])(

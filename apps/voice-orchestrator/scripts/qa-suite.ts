@@ -3144,6 +3144,35 @@ const CLIENT1201B_SCENARIOS: Scenario[] = [
   },
 ];
 
+const CLIENT1201C_SCENARIOS: Scenario[] = [
+  {
+    id: "client1201c-01-overwhelmed-calls-back-later",
+    category: "client1201c",
+    turns: [
+      "hi grace how are you",
+      "i'm also good",
+      "so i'm currently facing some issue",
+      "issues in my water heater and i just wanted to be like replaced",
+      "my name is amur deep singh",
+      "no my name is a m a r d double e p s i n g h",
+      "can i just call you like after some time i'm just feeling a little overwhelming",
+      "no thank you grace",
+      "bye",
+    ],
+    checks: [
+      neverAsksAfter("never asks for the address after the call-back", ASKS_ADDRESS, 6),
+      saysSomewhere("names the water heater back", /water heater/),
+      neverSays("never one run of the whole name", /a-m-a-r-d-e-e-p-s-i-n-g-h/),
+      neverSays("never asks for the name again at goodbye", /name and address/),
+      custom("saves a lead with the name for the team", (ctx) => {
+        const leads = ctx.toolInputs["createLead"] ?? [];
+        const what = saved(ctx);
+        return leads.length === 0 ? "no lead saved" : /amardeep/i.test(what) ? null : `saved: ${what.slice(0, 200)}`;
+      }),
+    ],
+  },
+];
+
 const CLIENT1130_SCENARIOS: Scenario[] = [
   {
     id: "client1130-01-the-test-call",
@@ -5294,6 +5323,7 @@ const SCENARIOS: Scenario[] = [
   ...CLIENT1130_SCENARIOS,
   ...CLIENT1201_SCENARIOS,
   ...CLIENT1201B_SCENARIOS,
+  ...CLIENT1201C_SCENARIOS,
 ];
 
 // ---------------------------------------------------------------------

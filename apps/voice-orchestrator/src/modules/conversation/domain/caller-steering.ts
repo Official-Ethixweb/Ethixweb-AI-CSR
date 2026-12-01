@@ -1,3 +1,4 @@
+import { callsBackLater } from "./calls-back-later";
 /**
  * 2026-10-26, Yash's test calls. An elderly caller ("my son usually handles
  * this") started giving his address and asked "what was your name again",
@@ -409,16 +410,6 @@ export const TRANSFER_NOW_NOTE =
   'like "Sure, connecting you now." Do not ask what it is about, do not take ' +
   "their name, address or number, and never say you cannot transfer them.]";
 
-/**
- * 2026-12-01 live call, an older caller: "i'm very confused in the service
- * address itself, that's why my son will call you after some time, will it
- * be fine". Grace said it was fine and asked for the address again, three
- * times. A caller who will call back (or have someone call) is not asked
- * for the address again.
- */
-const CALLS_BACK_LATER =
-  /\b(?:call (?:you |back )?(?:back )?(?:after|later|in a (?:bit|while)|tomorrow|another time)|call you after|(?:son|daughter|husband|wife|kid|grandson|granddaughter|brother|sister|someone|somebody|he|she) (?:will|can|could|is going to|should) (?:just )?(?:give you a )?call\b|(?:son|daughter|husband|wife|grandson|granddaughter) knows (?:it )?better|(?:don'?t|do not|can'?t|cannot) remember (?:the |my )?(?:address|street)|confused (?:about|with|in) (?:the |my )?(?:service )?address)/i;
-
 /** The caller will call back later, said now or within their last three turns while saying little else. */
 export function willCallBackLater(callerTexts: readonly string[]): boolean {
   const latest = callerTexts.at(-1) ?? "";
@@ -431,20 +422,9 @@ export function willCallBackLater(callerTexts: readonly string[]): boolean {
   );
 }
 
-/**
- * 2026-12-01 test call: "can i just call you like after some time" was
- * missed for the "like" in the middle. Fillers are taken out first.
- */
-function callsBackLater(text: string): boolean {
-  const plain = text
-    .toLowerCase()
-    .replace(/\b(?:like|just|um+|uh+|maybe|probably|actually|kind of|sort of|you know|basically|i mean)\b/g, " ")
-    .replace(/\s+/g, " ");
-  return CALLS_BACK_LATER.test(plain);
-}
-
 export const CALLS_BACK_LATER_NOTE =
   "[The caller cannot give the address now and will call back later, or someone they named will. " +
-  "Never ask for the address again on this call. Your whole reply: kindly tell them that is no " +
+  "Never ask for the address again on this call, and do not save anything: what they gave is " +
+  "already saved. Your whole reply: kindly tell them that is no " +
   "problem at all and they, or the person they named, can call back any time on this number. Then " +
   "ask if there is anything else you can help with. Ask nothing else.]";

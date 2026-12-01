@@ -889,3 +889,31 @@ describe("addressAsGivenNote waits for real address words (2026-12-01 live call)
     expect(addressAsGivenNote(["nineteen by twelve", "what's my name"], agent)).toBeNull();
   });
 });
+
+describe("a caller who will call back can be saved without an address (2026-12-01)", () => {
+  const caller = [
+    "issues in my water heater and i just wanted to be like replaced",
+    "my name is amardeep singh",
+    "can i just call you like after some time i'm feeling a little overwhelmed",
+  ];
+  const agent = [
+    "A water heater replacement, got it. A plumber will call you back. Can I have your name?",
+    "Thanks, Amardeep, A-M-A-R-D-E-E-P. What's the service address?",
+  ];
+  it("lets createCustomer through with the caller's number and no address", () => {
+    expect(
+      saveBlockedReason({
+        callerTexts: caller,
+        agentTexts: agent,
+        address: undefined,
+        phone: "+12065550123",
+        name: { first: "Amardeep", last: "Singh" },
+        priorAgentTexts: agent,
+      }),
+    ).toBeNull();
+    expect(saveCannotSucceedYet(caller, agent)).toBeNull();
+  });
+  it("still needs the address from everyone else", () => {
+    expect(saveCannotSucceedYet(caller.slice(0, 2), agent)).toBe("address_needed");
+  });
+});

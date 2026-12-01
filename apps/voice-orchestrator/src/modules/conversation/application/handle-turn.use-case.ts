@@ -956,7 +956,7 @@ export class HandleTurnUseCase {
       !missedCallback &&
       doubtsItWillHappen(command.transcript) &&
       callerTextsSoFar.some((text) => reportsMissedCallback(text));
-    // See UNSAVED_GOODBYE_NOTE. Only a short goodbye with no new problem in
+    // See goodbyeNote. Only a short goodbye with no new problem in
     // it: "never mind, my sink is also leaking" is not one.
     const goodbye =
       !inDanger &&
@@ -1016,7 +1016,12 @@ export class HandleTurnUseCase {
     } else if (isTrailingOff) {
       annotatedTranscript = `${TRAILING_FRAGMENT_NOTE} ${annotatedTranscript}`;
     } else if (goodbye) {
-      annotatedTranscript = `${conversation.leadId ? SAVED_GOODBYE_NOTE : UNSAVED_GOODBYE_NOTE} ${annotatedTranscript}`;
+      annotatedTranscript = `${goodbyeNote(
+        Boolean(conversation.leadId),
+        agentTextsSoFar.at(-1),
+        Boolean(notes.spelledName ?? notes.statedName),
+        Boolean(notes.street),
+      )} ${annotatedTranscript}`;
     } else if (callsBackLater) {
       annotatedTranscript = `${CALLS_BACK_LATER_NOTE} ${annotatedTranscript}`;
     } else if (upsetWantsPerson) {
@@ -3454,11 +3459,34 @@ const ADDRESS_NOT_HEARD_NOTE =
  * time. Anything else I can help with?" -- nothing was saved, so that was a
  * false promise; and a goodbye was answered with a question.
  */
-const UNSAVED_GOODBYE_NOTE =
-  "[The caller is wrapping up, but their request is NOT saved: you do not have their name and " +
-  "address. Do not say they are all set or that the team will call. Your whole reply: thank " +
-  "them, say they can call back any time with their name and address to get someone out, and " +
-  "say goodbye. Ask nothing.]";
+/**
+ * 2026-12-01 second test call: "no thank you grace" got a goodbye, then the
+ * caller's "bye" got a second one: "Thank you, Amardeep Singh! You can call
+ * back anytime with your name and address." Grace already had his name. A
+ * goodbye already said is not said again at length, and only what is still
+ * missing is asked for.
+ */
+export function goodbyeNote(
+  saved: boolean,
+  lastAgentText: string | undefined,
+  haveName: boolean,
+  haveAddress: boolean,
+): string {
+  if (lastAgentText && FAREWELL.test(lastAgentText)) {
+    return "[You have already said goodbye. Your whole reply: \"Bye now!\" Nothing else.]";
+  }
+  if (saved) {
+    return SAVED_GOODBYE_NOTE;
+  }
+  const missing = [haveName ? null : "name", haveAddress ? null : "address"].filter(Boolean);
+  return (
+    "[The caller is wrapping up, but their request is NOT saved. Do not say they are all set or " +
+    "that the team will call. Your whole reply: thank them, say they can call back any time" +
+    (missing.length > 0 ? ` with their ${missing.join(" and ")}` : "") +
+    " to get someone out, and say goodbye. Ask nothing.]"
+  );
+}
+const FAREWELL = /\b(?:have a (?:great|good|nice|lovely) (?:day|one|evening|night)|take care|goodbye|bye(?: now)?)\b/i;
 const SAVED_GOODBYE_NOTE =
   "[The caller is saying goodbye and their request is saved. Your whole reply: a short, warm " +
   "goodbye. Ask nothing.]";

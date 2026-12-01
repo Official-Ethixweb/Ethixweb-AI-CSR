@@ -21,6 +21,7 @@ import {
   shouldNudgeForName,
   type HandleTurnCommand,
   resaveForNewName,
+  goodbyeNote,
 } from "./handle-turn.use-case";
 
 function fakeToolDefinition(name: string): ToolDefinition {
@@ -6196,5 +6197,21 @@ describe("resaveForNewName (2026-12-01: a name changed after the save)", () => {
         said,
       ),
     ).toBeNull();
+  });
+});
+
+describe("goodbyeNote (2026-12-01 second test call: two goodbyes)", () => {
+  it("is a short 'Bye now!' once Grace has already said goodbye", () => {
+    expect(goodbyeNote(false, "You're welcome! Have a great day, and feel free to call back anytime.", true, false)).toContain(
+      "Bye now!",
+    );
+  });
+  it("asks only for what is missing", () => {
+    const note = goodbyeNote(false, "Is there anything else?", true, false);
+    expect(note).toContain("with their address");
+    expect(note).not.toContain("name and address");
+  });
+  it("is the saved goodbye when the request is saved", () => {
+    expect(goodbyeNote(true, "You're all set. Anything else?", true, true)).toContain("request is saved");
   });
 });

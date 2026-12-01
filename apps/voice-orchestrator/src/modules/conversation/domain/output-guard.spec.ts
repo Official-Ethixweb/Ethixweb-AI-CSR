@@ -1445,3 +1445,28 @@ describe("a name or contact detail update is not a schedule change (2026-12-01 t
     },
   );
 });
+
+describe("'anything else?' is asked once a call (2026-12-01 test call)", () => {
+  const earlier = [
+    "You're all set, John! The team will call you to set up a time. Anything else I can help with?",
+  ];
+  const guardAfter = () =>
+    new OutputGuard(earlier, false, "", null, null, false, [], [], false, false, earlier);
+
+  it.each([
+    ["Your name is Akash Kumar. Is there anything else you'd like to know?", "Your name is Akash Kumar."],
+    ["My name is Grace. How can I assist you further?", "My name is Grace."],
+  ])("drops it from %p", (reply, kept) => {
+    expect(guardAfter().apply(reply).trim()).toBe(kept);
+  });
+
+  it("keeps it when it is the whole reply", () => {
+    expect(guardAfter().apply("Anything else I can help with?")).toBe("Anything else I can help with?");
+  });
+
+  it("keeps the first one", () => {
+    expect(new OutputGuard().apply("You're all set. Anything else I can help with?")).toBe(
+      "You're all set. Anything else I can help with?",
+    );
+  });
+});

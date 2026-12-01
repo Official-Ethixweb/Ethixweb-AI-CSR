@@ -425,6 +425,15 @@ const CHANGE_CLAIM = new RegExp(
   "i",
 );
 
+/**
+ * 2026-12-01 test call: "Anything else I can help with?" (or "How can I
+ * assist you further?") ended six of Grace's replies, which is what made the
+ * call feel like a questionnaire. It is asked once; after that, an answer is
+ * just the answer.
+ */
+const ANYTHING_ELSE =
+  /\b(?:is there )?anything else (?:i can|i could|you'?d like|you need|to help|you want|we can)\b|\bhow (?:else )?can i (?:assist|help) you (?:further|more|today)\b|\banything else (?:for you|today)\b/i;
+
 /** A guess at what causes or links problems, which cannot be known from a phone call. */
 const CAUSE_CLAIM =
   /\b(could|might|may|probably|likely|usually|possibly|sounds like|typically)\b[^.?!]{0,60}\b(connected|related|linked|ties? to|tied to|caused by|due to|the same (issue|problem|clog|drain|line|cause|leak))\b|\b(usually|probably|typically|often) (a|the) (worn|faulty|clogged|bad|broken|loose|cracked)\b|\b(usually|probably|typically) (ties|points) to\b|\b(?:reasons?|causes?|things|issues),? (?:like|such as)\b[^.?!]{0,40}\b(?:faulty|worn|failed|failing|bad|broken|loose|cracked|clogged|corroded|leaky|damaged|stuck|age|aging|old)\b|\b(?:caused by|happen for|come from|due to) (?:a few|several|many|various|a number of|some)(?: different)? (?:things|issues|reasons|causes|problems)\b(?![^.?!]*\btechnician)/i;
@@ -518,6 +527,7 @@ export type GuardAction =
   | "wrong_zip_readback"
   | "second_question"
   | "after_confirmation"
+  | "repeat_anything_else"
   | "unasked_coupon";
 
 /**
@@ -1015,6 +1025,9 @@ export class OutputGuard {
     this.spentAcks = new Set(
       [...ackCounts].filter(([, count]) => count >= ACK_OPENER_LIMIT).map(([word]) => word),
     );
+    this.anythingElseAsked = (allAgentReplies.length > 0 ? allAgentReplies : recentAgentReplies).some(
+      (reply) => ANYTHING_ELSE.test(reply),
+    );
     this.recentStatementDigits = statements.map(digitsIn);
     this.recentStatementLetters = statements.map(lettersIn);
     // On a second pass of the same turn the previous COMPLETED turn's reply is
@@ -1222,6 +1235,9 @@ export class OutputGuard {
   }
 
   /** Returns the text to speak for this segment; an empty string means say nothing. */
+  /** An "anything else?" was already asked earlier in the call; see ANYTHING_ELSE. */
+  private readonly anythingElseAsked: boolean;
+
   apply(rawSegment: string): string {
     const segment = this.withoutStageDirections(rawSegment);
     const out: string[] = [];
@@ -1488,6 +1504,11 @@ export class OutputGuard {
       // nothing she adds after it can be anything but noise.
       if (this.confirmationAsked) {
         this.actions.push("after_confirmation");
+        continue;
+      }
+      // See ANYTHING_ELSE: once a call, and never as the whole reply.
+      if (this.anythingElseAsked && ANYTHING_ELSE.test(plain) && this.wordsSoFar > 0) {
+        this.actions.push("repeat_anything_else");
         continue;
       }
       if (!this.couponAllowed && COUPON_SENTENCE.test(plain)) {

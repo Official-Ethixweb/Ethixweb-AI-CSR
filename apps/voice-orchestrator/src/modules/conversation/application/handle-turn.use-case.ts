@@ -91,6 +91,7 @@ import { EVENT_BUS, type EventBusPort } from "../../events/domain/orchestrator-e
 import { ExecuteToolUseCase } from "../../tool-broker/application/execute-tool.use-case";
 import { ToolRegistry } from "../../tool-broker/application/tool-registry";
 import {
+  nameSpelledCorrectionNote,
   addressDisputeNote,
   nameDisputeNote,
   nameRepeatedNote,
@@ -723,6 +724,12 @@ export class HandleTurnUseCase {
       !isTrailingOff && !wantsItAgain && !pendingReadback
         ? nameDisputeNote(callerTextsSoFar, notedFirstName)
         : null;
+    // See nameSpelledCorrectionNote: the same place as a dispute, which
+    // never fires when letters were given.
+    const nameRespelled =
+      !isTrailingOff && !wantsItAgain && !pendingReadback && !nameDisputed
+        ? nameSpelledCorrectionNote(callerTextsSoFar)
+        : null;
     // See nameUpdateNote: below a dispute (which has to get the letters
     // first) and above the address, which a name update must not reopen.
     const nameUpdated =
@@ -986,6 +993,7 @@ export class HandleTurnUseCase {
       pendingReadback !== null ||
       numberDeclined !== null ||
       nameDisputed !== null ||
+      nameRespelled !== null ||
       nameUpdated !== null ||
       nameRepeated !== null ||
       addressDisputed !== null ||
@@ -1041,6 +1049,8 @@ export class HandleTurnUseCase {
       annotatedTranscript = `${directive(numberDeclined)} ${annotatedTranscript}`;
     } else if (nameDisputed) {
       annotatedTranscript = `${directive(nameDisputed)} ${annotatedTranscript}`;
+    } else if (nameRespelled) {
+      annotatedTranscript = `${directive(nameRespelled)} ${annotatedTranscript}`;
     } else if (nameUpdated) {
       annotatedTranscript = `${directive(nameUpdated)} ${annotatedTranscript}`;
     } else if (nameRepeated) {

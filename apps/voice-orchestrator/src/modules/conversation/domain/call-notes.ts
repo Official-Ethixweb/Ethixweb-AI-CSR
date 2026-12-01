@@ -657,6 +657,19 @@ function mentionedFixtures(callerTexts: readonly string[]): string[] {
  */
 function splitSpelledByStated(singleSpelled: string, stated: string): string[] {
   const statedWords = stated.split(/\s+/).filter(Boolean);
+  // 2026-12-01 test call: heard as "Amur Deep Singh", then spelled in one
+  // breath "a m a r d double e p s i n g h". The letters end with the last
+  // name as said, so that is where they split: Amardeep, Singh. Read back as
+  // one run of thirteen letters, it was hard to follow.
+  const lastSaid = (statedWords.at(-1) ?? "").toLowerCase().replace(/[^a-z]/g, "");
+  if (
+    statedWords.length >= 2 &&
+    lastSaid.length >= 3 &&
+    singleSpelled.endsWith(lastSaid) &&
+    singleSpelled.length - lastSaid.length >= 2
+  ) {
+    return [singleSpelled.slice(0, -lastSaid.length), lastSaid];
+  }
   if (statedWords.length !== 2 || singleSpelled.length < 4) {
     return [singleSpelled];
   }
@@ -2782,6 +2795,28 @@ const NAME_DISPUTED =
  * way out that does not depend on hearing the name again is the letters.
  * Skipped when this same reply already spells it, since that IS the fix.
  */
+/**
+ * 2026-12-01 test call: read back as "Amur Deep Singh", the caller said "no
+ * my name is a m a r d double e p s i n g h". Grace answered "Amardeep Singh,
+ * A-M-A-R-D-E-E-P-S-I-N-G-H. What's the service address?": no sorry, the two
+ * names run together, and on to the next question. A correction with the
+ * letters gets an apology and one clear readback to confirm.
+ */
+export function nameSpelledCorrectionNote(callerTexts: readonly string[]): string | null {
+  const latest = (callerTexts.at(-1) ?? "").trim().toLowerCase();
+  if (!/^(?:no|nope|not|wrong|actually|sorry|it'?s not)\b/.test(latest) || !/\bname\b/.test(latest)) {
+    return null;
+  }
+  if (spelledWordsIn(latest, true).length === 0) {
+    return null;
+  }
+  return (
+    "[The caller corrected their name and spelled it. Your whole reply: a short sorry, then say " +
+    "the name from the call notes once, spelling the first name and then the last name as two " +
+    "separate groups of letters, and ask if that is right. Nothing else.]"
+  );
+}
+
 export function nameDisputeNote(
   callerTexts: readonly string[],
   notedFirstName: string | null,

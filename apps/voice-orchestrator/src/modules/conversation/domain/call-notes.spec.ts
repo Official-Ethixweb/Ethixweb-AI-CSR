@@ -1,4 +1,5 @@
 import {
+  nameSpelledCorrectionNote,
   addressDisputeNote,
   nameDisputeNote,
   nameRepeatedNote,
@@ -1662,4 +1663,31 @@ describe("contractions are not spelled letters (2026-12-01 live call: 'Imsim')",
     expect(notes.statedName).toBe("Prateek Dividi");
     expect(notes.spelledName).toBeNull();
   });
+});
+
+describe("a name corrected with its letters (2026-12-01 second test call)", () => {
+  const turns = [
+    { speaker: "agent", text: "Can I have your name, please?" },
+    { speaker: "caller", text: "my name is amur deep singh" },
+    { speaker: "agent", text: "Got it, Amur Deep Singh, A-M-U-R D-E-E-P S-I-N-G-H. What's the service address?" },
+    { speaker: "caller", text: "no my name is a m a r d double e p s i n g h" },
+  ];
+  it("splits the letters into first and last name", () => {
+    const notes = buildCallNotes(
+      turns.filter((turn) => turn.speaker === "caller").map((turn) => turn.text),
+      turns,
+    );
+    expect(notes.spelledName).toEqual(["amardeep", "singh"]);
+  });
+  it("asks for a sorry and one readback in two groups", () => {
+    expect(nameSpelledCorrectionNote(["no my name is a m a r d double e p s i n g h"])).toContain(
+      "a short sorry",
+    );
+  });
+  it.each(["my name is d a n a", "no the street is m a i n", "no that's right"])(
+    "says nothing for %p",
+    (said) => {
+      expect(nameSpelledCorrectionNote([said])).toBeNull();
+    },
+  );
 });

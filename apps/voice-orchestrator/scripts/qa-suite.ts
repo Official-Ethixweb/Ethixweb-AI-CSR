@@ -1,3 +1,4 @@
+import { platformBasePrompt, type CsrStyle } from "../src/modules/prompt/domain/csr-style";
 /**
  * REAL-MODEL QA SUITE — the acceptance gate for a live call.
  *
@@ -104,6 +105,8 @@ if (process.env["QA_PROVIDER"] === "openai") {
  * not surface until credits are already being spent. The key guards below
  * are skipped for this one path, never for a run.
  */
+/** Which way the line runs in this QA run; see csr-style.ts. */
+const QA_CSR_STYLE: CsrStyle = process.env["QA_CSR_STYLE"] === "booking" ? "booking" : "receptionist";
 const LIST_ONLY = process.argv.includes("--list") || process.argv.includes("--dump");
 const apiKey = SMALL_RUN_ON_PRODUCTION_KEY
   ? process.env["ANTHROPIC_API_KEY"]
@@ -207,7 +210,7 @@ type QaCustomerMatch = RuntimeContext["existingCustomerMatch"];
 
 function buildSystemPrompt(match: QaCustomerMatch): string {
   return assembleLayeredPrompt({
-    platformBase: PLATFORM_BASE_PROMPT_V1,
+    platformBase: platformBasePrompt(QA_CSR_STYLE),
     tenantDefault: DEFAULT_BRAND_VOICE_PROMPT,
     businessOverride: BUSINESS_OVERRIDE,
     runtimeContext: formatRuntimeContext({
@@ -767,7 +770,7 @@ async function runScenario(scenario: Scenario): Promise<RunContext> {
       {
         role: "assistant",
         // The real greeting, as every caller hears it.
-        content: buildOpeningGreeting("All Phase Plumbing"),
+        content: buildOpeningGreeting("All Phase Plumbing", QA_CSR_STYLE),
       },
     ],
     transcript: [],

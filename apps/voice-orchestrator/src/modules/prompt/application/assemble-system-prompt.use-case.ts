@@ -4,7 +4,8 @@ import {
   type AgentProfile,
   type AgentProfileProvider,
 } from "../domain/agent-profile";
-import { assembleLayeredPrompt, PLATFORM_BASE_PROMPT_V1 } from "../domain/prompt-layers";
+import { assembleLayeredPrompt } from "../domain/prompt-layers";
+import { csrStyleFor, platformBasePrompt } from "../domain/csr-style";
 import { formatRuntimeContext, type RuntimeContext } from "../domain/runtime-context";
 
 export interface AssembledPrompt {
@@ -26,7 +27,7 @@ export class AssembleSystemPromptUseCase {
   ): Promise<AssembledPrompt> {
     const profile = await this.agentProfileProvider.getActiveProfile(tenantId, businessId);
     const systemPrompt = assembleLayeredPrompt({
-      platformBase: PLATFORM_BASE_PROMPT_V1,
+      platformBase: platformBasePrompt(csrStyleFor(businessId)),
       tenantDefault: profile.tenantDefaultPrompt,
       businessOverride: profile.businessOverridePrompt,
       runtimeContext: formatRuntimeContext(runtimeContext),

@@ -1,3 +1,4 @@
+import { csrStyleFor, type CsrStyle } from "../../prompt/domain/csr-style";
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import type { StructuredLogger } from "@ethixweb/shared-kernel";
@@ -68,7 +69,10 @@ const UNKNOWN_TO_NUMBER = "unknown";
  * to "How". The model takes over from the caller's first reply, with this
  * greeting already in its history exactly as a generated one would be.
  */
-export function buildOpeningGreeting(businessName: string | null): string {
+export function buildOpeningGreeting(
+  businessName: string | null,
+  style: CsrStyle = "receptionist",
+): string {
   const name = DEFAULT_GRACE_PERSONA.displayName;
   // Business records carry a branch label ("All Phase Plumbing — Main
   // Office"), which is right for the dashboard and wrong to say out loud:
@@ -92,6 +96,12 @@ export function buildOpeningGreeting(businessName: string | null): string {
   // to talk this much at the start." The role stays in it ("at the front
   // desk"); the callback is said once the caller has given the problem
   // (see the platform prompt), where it answers what happens next.
+  // See csr-style.ts. The booking line says up front what Grace is there for.
+  if (style === "booking") {
+    return business
+      ? `Thanks for calling ${business}, this is ${name}. I'm here to get you booked in. What do you need done?`
+      : `Hi, this is ${name}. I'm here to get you booked in. What do you need done?`;
+  }
   return business
     ? `Thanks for calling ${business}, this is ${name} at the front desk. How can I help?`
     : `Hi, this is ${name} at the front desk. How can I help?`;
@@ -399,7 +409,7 @@ export class StartConversationUseCase {
         version: 1,
       });
 
-      const greeting = buildOpeningGreeting(capacity.businessName);
+      const greeting = buildOpeningGreeting(capacity.businessName, csrStyleFor(command.businessId));
       created.messages.push(
         { role: "user", content: GREETING_KICKOFF_MESSAGE },
         { role: "assistant", content: greeting },

@@ -1564,3 +1564,79 @@ describe("buildCallNotes: a bare name Grace acknowledged is the caller's name", 
     expect(notes.statedName).toBeNull();
   });
 });
+
+describe("a name changed later in the call (2026-12-01 test call)", () => {
+  const before = [
+    { speaker: "agent", text: "Can I have your name, please?" },
+    { speaker: "caller", text: "my name is john akash" },
+    { speaker: "agent", text: "Thanks, John! What's the street address?" },
+    { speaker: "caller", text: "but i want to change my name" },
+    {
+      speaker: "agent",
+      text: "Could you please provide the correct spelling of your name again? I have John, J-O-H-N.",
+    },
+  ];
+  const notesFor = (turns: Array<{ speaker: string; text: string }>) =>
+    buildCallNotes(
+      turns.filter((turn) => turn.speaker === "caller").map((turn) => turn.text),
+      turns,
+    );
+
+  it.each([
+    "my name is like akash kumar",
+    "it's akash kumar",
+    "actually it's akash kumar",
+    "akash kumar",
+    "make it akash kumar",
+    "my name is basically akash kumar",
+    "no it should be akash kumar",
+  ])("takes the new name from %p", (answer) => {
+    expect(notesFor([...before, { speaker: "caller", text: answer }]).statedName).toBe("Akash Kumar");
+  });
+
+  it("keeps the new name after the call moves on", () => {
+    const notes = notesFor([
+      ...before,
+      { speaker: "caller", text: "akash kumar" },
+      { speaker: "agent", text: "Thanks, Akash. What's the address?" },
+      { speaker: "caller", text: "twelve main street" },
+      { speaker: "caller", text: "no thank you grace" },
+    ]);
+    expect(notes.statedName).toBe("Akash Kumar");
+  });
+
+  it("takes the name from the request itself", () => {
+    const notes = notesFor([
+      ...before.slice(0, 3),
+      { speaker: "caller", text: "i want to change my name to akash kumar" },
+    ]);
+    expect(notes.statedName).toBe("Akash Kumar");
+  });
+
+  it("uses a spelling given after the new name for that part", () => {
+    const notes = notesFor([
+      ...before,
+      { speaker: "caller", text: "akash kumar" },
+      { speaker: "agent", text: "Can you spell the last name?" },
+      { speaker: "caller", text: "k u m a r" },
+    ]);
+    expect(notes.statedName).toBe("Akash Kumar");
+    expect(notes.spelledName).toEqual(["akash", "kumar"]);
+  });
+
+  it.each(["sorry what", "the kitchen sink", "seattle"])(
+    "does not take %p as a name",
+    (answer) => {
+      expect(notesFor([...before, { speaker: "caller", text: answer }]).statedName).toBe("John Akash");
+    },
+  );
+
+  it("does not treat a yes to 'is that the correct name?' as a new name", () => {
+    const notes = notesFor([
+      ...before.slice(0, 2),
+      { speaker: "agent", text: "Is that the correct name?" },
+      { speaker: "caller", text: "yes please go ahead" },
+    ]);
+    expect(notes.statedName).toBe("John Akash");
+  });
+});

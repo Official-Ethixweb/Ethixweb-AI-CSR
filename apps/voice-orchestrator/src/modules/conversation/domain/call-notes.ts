@@ -447,6 +447,34 @@ export function buildCallNotes(
       stated = parts.map(capitalize).join(" ");
     }
   }
+  // 2026-12-01 test call: "my name is john akash", later "but i want to
+  // change my name" and "my name is like akash kumar". The filler kept the
+  // new name from being read, so the notes (and the output guard, which
+  // enforces them) kept "John" to the goodbye. After the caller asks to
+  // change the name, or Grace asks for the correct one, the next name they
+  // give is the name, however it is worded.
+  const correction = nameCorrection(turns);
+  if (correction) {
+    const later = turns.slice(correction.at + 1).filter((turn) => turn.speaker === "caller");
+    const laterStated = later.some((turn) => statedNameAt([turn.text]) !== null);
+    const laterLetters = later
+      .map((turn) => (turn.text.toLowerCase().match(/\b[a-z]\b/g) ?? []).join(""))
+      .filter((letters) => letters.length >= 3)
+      .at(-1);
+    if (!laterStated) {
+      stated = correction.value;
+      spelled = null;
+      // "akash kumar", then "k u m a r" asked for: the spelling is the part it sounds like.
+      if (laterLetters) {
+        const words = correction.value.toLowerCase().split(/\s+/);
+        const scores = words.map((word) => likeness(laterLetters, word));
+        const best = scores.indexOf(Math.max(...scores));
+        words[best >= 0 && scores[best]! >= 0.5 ? best : words.length - 1] = laterLetters;
+        spelled = words;
+        stated = words.map(capitalize).join(" ");
+      }
+    }
+  }
   const lastNameMaybe = stated ? lastNameOnItsOwn(utterances, stated) : null;
   const streetSpelling = utterances
     .filter((utterance) => utterance.answersStreetSpelling === true)
@@ -2866,6 +2894,62 @@ function saidTheNameAgainUnasked(
       ).test(withoutAccents(text)),
     )
   );
+}
+
+/** The caller wants the name changed: "i want to change my name", "the name is wrong". */
+const NAME_CHANGE_REQUEST =
+  /\b(?:update|change|correct|fix|edit)\s+(?:my|the)\s+(?:full\s+|first\s+|last\s+)?name\b|\bname\s+(?:is\s+)?(?:wrong|incorrect|not right)\b|\bwrong name\b/i;
+/** Grace asking for the corrected name (not checking one: "is that the correct name?"). */
+const CORRECT_NAME_ASK =
+  /\b(?:(?:correct|right|new|updated)\s+(?:spelling of (?:your |the )?)?name|spelling of your name again|what (?:should|would) (?:the|your) name be|what name should)\b/i;
+/** Words a caller puts in front of the corrected name. */
+const CORRECTION_LEAD = new Set(
+  ("no nope sorry oh uh um so well okay ok actually yeah yes like basically just it it's its is " +
+    "my the name full first should be make change update to i i'm want wanted please can you " +
+    "could correct right new one call me instead rather sorry").split(" "),
+);
+
+/** The name given in answer to a name change, and the caller turn it is in. */
+function nameCorrection(
+  turns: ReadonlyArray<{ speaker: string; text: string }>,
+): { value: string; at: number } | null {
+  let waiting = 0;
+  let found: { value: string; at: number } | null = null;
+  for (const [at, turn] of turns.entries()) {
+    if (turn.speaker === "agent") {
+      if (CORRECT_NAME_ASK.test(turn.text) && !/\b(?:is that|did i|was that)\b/i.test(turn.text)) {
+        waiting = 2;
+      }
+      continue;
+    }
+    if (turn.speaker !== "caller") {
+      continue;
+    }
+    const asking = NAME_CHANGE_REQUEST.test(turn.text);
+    if (asking || waiting > 0) {
+      const words = wordsOf(turn.text.replace(/\b(?:it should be|make it|change it to|name to)\b/gi, " "));
+      let start = 0;
+      while (start < words.length && CORRECTION_LEAD.has(words[start]!)) {
+        start += 1;
+      }
+      // "change my name to akash kumar": what follows the request.
+      const rest = words.slice(start);
+      const whole = rest.join(" ");
+      if (
+        rest.length >= 1 &&
+        rest.length <= 3 &&
+        rest.every((word) => canBeName(word)) &&
+        !rest.some((word) => PLACE_WORDS.has(word)) &&
+        !new RegExp(FIXTURE.source, "i").test(whole)
+      ) {
+        found = { value: rest.map(capitalize).join(" "), at };
+        waiting = 0;
+        continue;
+      }
+    }
+    waiting = asking ? 2 : Math.max(0, waiting - 1);
+  }
+  return found;
 }
 
 /** "can you update my full name", "change the name to", "fix my last name". */

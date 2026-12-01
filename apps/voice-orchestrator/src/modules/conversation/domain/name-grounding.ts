@@ -119,7 +119,12 @@ export function isNameGroundedInCaller(firstName: string, callerTexts: readonly 
     return false;
   }
   for (const text of callerTexts) {
-    const cleaned = normalize(text);
+    // 2026-12-01 test call: "a m a r d double e p" spells Amardeep; read
+    // without "double", the name the caller spelled was refused as one they
+    // never said, and nothing could be saved.
+    const cleaned = normalize(text)
+      .replace(/\b(?:double|two)\s+([a-z])\b/g, "$1 $1")
+      .replace(/\btriple\s+([a-z])\b/g, "$1 $1 $1");
     const tokens = cleaned.split(/\s+/).filter(Boolean);
     if (tokens.some((token) => soundsLikeName(token, name))) {
       return true;

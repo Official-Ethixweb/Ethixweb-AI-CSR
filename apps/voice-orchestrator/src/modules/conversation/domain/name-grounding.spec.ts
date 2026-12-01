@@ -78,3 +78,9 @@ describe("a name the caller only ever spelled", () => {
     expect(isNameGroundedInCaller("Siobhan", ["my kitchen sink is leaking"])).toBe(false);
   });
 });
+
+describe("'double e' in a spelled name (2026-12-01 test call)", () => {
+  it("grounds Amardeep spelled 'a m a r d double e p'", () => {
+    expect(isNameGroundedInCaller("Amardeep", ["no my name is a m a r d double e p s i n g h"])).toBe(true);
+  });
+});

@@ -1438,6 +1438,17 @@ describe("a name or contact detail update is not a schedule change (2026-12-01 t
     expect(guard.apply("I can change that to Akash Kumar.")).toBe("I can change that to Akash Kumar.");
   });
 
+  it("keeps 'I've updated it' straight after the new name is spelled", () => {
+    const reply = "Got it, Akash Kumar, A-K-A-S-H, K-U-M-A-R. I've updated it.";
+    expect(new OutputGuard().apply(reply)).toBe(reply);
+  });
+
+  it("still stops a schedule change after a spelled name", () => {
+    expect(
+      new OutputGuard().apply("Got it, Akash, A-K-A-S-H. I've moved your appointment to Friday."),
+    ).toContain("I can't change appointments from here");
+  });
+
   it.each(["I've updated your appointment to Thursday.", "I'll cancel that for you now."])(
     "still stops %p",
     (reply) => {

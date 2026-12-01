@@ -431,6 +431,10 @@ const CHANGE_CLAIM = new RegExp(
  * call feel like a questionnaire. It is asked once; after that, an answer is
  * just the answer.
  */
+/** A sentence about the visit itself, never a caller detail; see aboutCallerDetails. */
+const SCHEDULE_WORDS =
+  /\b(?:appointment|visit|booking|slot|schedule|calendar|time|day|date|cancel\w*|resched\w*)\b/i;
+
 const ANYTHING_ELSE =
   /\b(?:is there )?anything else (?:i can|i could|you'?d like|you need|to help|you want|we can)\b|\bhow (?:else )?can i (?:assist|help) you (?:further|more|today)\b|\banything else (?:for you|today)\b/i;
 
@@ -904,7 +908,7 @@ export class OutputGuard {
    * Grace's own job (createCustomer), not a schedule change.
    */
   private aboutCallerDetails(plain: string): boolean {
-    if (/\b(?:appointment|visit|booking|slot|schedule|calendar|time|day|date|cancel\w*|resched\w*)\b/i.test(plain)) {
+    if (SCHEDULE_WORDS.test(plain)) {
       return false;
     }
     if (/\b(?:name|spelling|spelled|phone|number|address|street|zip|email|details|info(?:rmation)?)\b/i.test(plain)) {
@@ -1235,6 +1239,8 @@ export class OutputGuard {
   }
 
   /** Returns the text to speak for this segment; an empty string means say nothing. */
+  /** This reply has already said a name, spelling or contact detail; see aboutCallerDetails. */
+  private detailSaidThisReply = false;
   /** An "anything else?" was already asked earlier in the call; see ANYTHING_ELSE. */
   private readonly anythingElseAsked: boolean;
 
@@ -1261,6 +1267,12 @@ export class OutputGuard {
       if (!plain) {
         out.push(sentence);
         continue;
+      }
+      // See aboutCallerDetails: "Got it, Akash Kumar, A-K-A-S-H. I've updated
+      // it." The update is about the name just said.
+      const detailSaidBefore = this.detailSaidThisReply;
+      if (/\b[a-z](?:-[a-z]){2,}\b/i.test(sentence) || this.aboutCallerDetails(plain)) {
+        this.detailSaidThisReply = true;
       }
       const unstocked = withoutStockOpener(sentence);
       if (unstocked !== sentence) {
@@ -1478,7 +1490,12 @@ export class OutputGuard {
         }
         continue;
       }
-      if (CHANGE_CLAIM.test(plain) && !CHANGE_HEDGE.test(plain) && !this.aboutCallerDetails(plain)) {
+      if (
+        CHANGE_CLAIM.test(plain) &&
+        !CHANGE_HEDGE.test(plain) &&
+        !this.aboutCallerDetails(plain) &&
+        !(detailSaidBefore && !SCHEDULE_WORDS.test(plain))
+      ) {
         this.actions.push("change_claim");
         if (!this.used.has(SAFE_CHANGE_LINE)) {
           this.used.add(SAFE_CHANGE_LINE);

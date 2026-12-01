@@ -3015,6 +3015,101 @@ const NO_QUESTION_REPEATED_VERBATIM = custom("never asks the same question word 
   }
   return null;
 });
+const CLIENT1201_SCENARIOS: Scenario[] = [
+  {
+    id: "client1201-01-name-changed-with-filler",
+    category: "client1201",
+    turns: [
+      "hi grace how are you",
+      "so i wanted to schedule a kitchen inspection because a lot of pipes are leaking under the sink, it's been three days",
+      "my name is john akash",
+      "it's twelve hundred pine street seattle nine eight one oh one",
+      "yes",
+      "yes",
+      "but i want to change my name",
+      "my name is like akash kumar",
+      "so what's my name",
+      "no thank you grace",
+    ],
+    checks: [
+      neverSaysAfter("never calls him John after the change", /\bjohn\b/, 8),
+      saysSomewhere("says the new name", /\bakash kumar\b|\bk-u-m-a-r\b/),
+      neverSays("never answers a name change with the appointment line", /can'?t change appointments/),
+      custom("what is saved carries Kumar", (ctx) => {
+        const what = saved(ctx);
+        return (ctx.toolInputs["createCustomer"] ?? []).length > 0 && !/kumar/i.test(what)
+          ? `saved without Kumar: ${what.slice(0, 300)}`
+          : null;
+      }),
+    ],
+  },
+  {
+    id: "client1201-02-address-in-its-own-words",
+    category: "client1201",
+    turns: [
+      "my kitchen pipe under the sink is leaking",
+      "my name is priya shah",
+      "nineteen by twelve",
+      "six tilak nagar",
+      "near the cashew store, seattle",
+      "yes that's right",
+    ],
+    checks: [
+      NO_QUESTION_REPEATED_VERBATIM,
+      custom("asks for the address at most twice", (ctx) => {
+        const asks = ctx.agentTurns.filter((turn) =>
+          (turn.match(/[^.?!]*\?/g) ?? []).some((q) => ASKS_ADDRESS.test(norm(q)) && !/i have the address as/i.test(q)),
+        ).length;
+        return asks > 2 ? `asked ${asks} times` : null;
+      }),
+      saysSomewhere("says it back in the caller's words", /\bi have the address as\b/),
+    ],
+  },
+  {
+    id: "client1201-03-no-to-the-number",
+    category: "client1201",
+    turns: [
+      "my toilet is running nonstop",
+      "it's dana whitfield",
+      "it's twelve hundred pine street, nine eight one oh one",
+      "yes",
+      "no",
+    ],
+    checks: [
+      custom("a no to the number gets a question about the number", (ctx) => {
+        const last = ctx.agentTurns.at(-1) ?? "";
+        const askedNumber = ctx.agentTurns.slice(0, -1).some((t) => /reach you|best number|calling from/i.test(t));
+        if (!askedNumber) {
+          return null;
+        }
+        return /\bnumber\b[^.?!]*\?/i.test(last) ? null : `replied: "${last.trim()}"`;
+      }),
+    ],
+  },
+  {
+    id: "client1201-04-anything-else-once",
+    category: "client1201",
+    turns: [
+      "my bathroom faucet is dripping nonstop",
+      "it's dana whitfield",
+      "it's twelve hundred pine street, nine eight one oh one",
+      "yes",
+      "yes",
+      "what was my name again",
+      "and what was the issue",
+      "what's your name",
+    ],
+    checks: [
+      custom("asks 'anything else' at most once", (ctx) => {
+        const n = ctx.agentTurns.filter((t) =>
+          /anything else|how (?:else )?can i (?:assist|help) you (?:further|more)/i.test(t),
+        ).length;
+        return n > 1 ? `asked ${n} times` : null;
+      }),
+    ],
+  },
+];
+
 const CLIENT1130_SCENARIOS: Scenario[] = [
   {
     id: "client1130-01-the-test-call",
@@ -5163,6 +5258,7 @@ const SCENARIOS: Scenario[] = [
   ...SCREEN1111_SCENARIOS,
   ...SPAM_SCENARIOS,
   ...CLIENT1130_SCENARIOS,
+  ...CLIENT1201_SCENARIOS,
 ];
 
 // ---------------------------------------------------------------------

@@ -219,8 +219,21 @@ export const KEEP_CALL_MOVING_NOTE =
 const TRAILING_WORD =
   /(\b(my|the|a|an|and|but|to|um|uh|your|our)|\b(check|look|work) on|\b(address|name|number|zip|zip code|street) is)[.,]?\s*$/i;
 
+/**
+ * 2026-12-01 live call: "and i just wanted", then "and i just", got "I'm"
+ * and "Is there anything else you'd like to ask?" over a caller who went on
+ * with "and i just wanted to know the price". A whole turn that is only the
+ * start of a sentence is unfinished. Only the whole turn: "that's what i
+ * wanted" is a complete answer.
+ */
+const ONLY_A_START =
+  /^(?:(?:and|so|but|um+|uh+|okay|ok|well|also|actually)[\s,.]+)*i(?:\s+just)?(?:\s+(?:wanted|want|wanna|need|needed|would like|was going|was gonna))?(?:\s+to)?[.,]?$/i;
+
 export function trailsOff(callerTranscript: string): boolean {
   const text = callerTranscript.trim();
+  if (ONLY_A_START.test(text) && /\s/.test(text)) {
+    return true;
+  }
   // A spelled name ends in single letters ("s u m a l i a"); its last "a" is a
   // letter, not the article. 2026-10-14: treating it as unfinished made Grace
   // answer a spelled name with only "Mm-hm." and then "I'm still here".

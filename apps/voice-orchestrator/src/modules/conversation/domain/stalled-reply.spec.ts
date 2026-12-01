@@ -122,3 +122,21 @@ describe("isPureBackchannel", () => {
     },
   );
 });
+
+describe("trailsOff: a turn that is only a sentence start (2026-12-01 live call)", () => {
+  it.each(["and i just wanted", "and i just", "so i wanted to", "um i just", "i need"])(
+    "%s is unfinished",
+    (text) => {
+      expect(trailsOff(text)).toBe(true);
+    },
+  );
+  it.each([
+    "that's what i wanted",
+    "i just wanted to know the price of a water heater",
+    "no i think we will just catch up soon",
+    "i",
+    "yes",
+  ])("%s is not", (text) => {
+    expect(trailsOff(text)).toBe(false);
+  });
+});

@@ -1,5 +1,6 @@
 import { problemDescribed } from "./save-readiness";
 import {
+  willCallBackLater,
   answerEarnsTransfer,
   insistsOnAPerson,
   TRANSFER_NOW_NOTE,
@@ -454,5 +455,32 @@ describe("the screening question, in the ways Grace actually words it", () => {
   });
   it("a name question is not the screen", () => {
     expect(screeningQuestionAsked(["Sure, can I get your name?"])).toBe(false);
+  });
+});
+
+describe("willCallBackLater (2026-12-01 live call: an older caller asked for the address three more times)", () => {
+  it.each([
+    "greece will it be fine if i just will call you after like some time what do you think",
+    "actually i'm like very confused my son knows better can he just call you after like sometime will it be fine",
+    "no i'm very like confused in the service address itself that's why i'm saying that my son will call you after some time will it be fine",
+    "i don't remember the address",
+    "let me call you back later",
+    "my daughter will call you tomorrow with it",
+  ])("true for %p", (text) => {
+    expect(willCallBackLater([text])).toBe(true);
+  });
+
+  it.each([
+    "she will be home after five",
+    "he can come by tomorrow",
+    "call me back after three pm",
+    "can the plumber call me later",
+    "my son will be there to let him in",
+  ])("false for %p", (text) => {
+    expect(willCallBackLater([text])).toBe(false);
+  });
+
+  it("stays true for a short yes right after", () => {
+    expect(willCallBackLater(["my son will call you later", "yes"])).toBe(true);
   });
 });

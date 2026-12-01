@@ -8,6 +8,8 @@ import { OutputGuard } from "../domain/output-guard";
 import { detailsForTheTeam } from "../domain/details-for-the-team";
 import { mentionsGasLeak } from "../domain/gas-leak";
 import {
+  willCallBackLater,
+  CALLS_BACK_LATER_NOTE,
   asksGracesName,
   cannotHearGrace,
   nameCallerGreetedHerWith,
@@ -825,6 +827,8 @@ export class HandleTurnUseCase {
     const directive = (note: string): string => (owesAnAnswer ? answerFirst(note) : note);
     // See ADDRESS_NOT_HEARD_NOTE.
     const addressNotHeard = !notes.street && SAYS_ADDRESS_GIVEN.test(command.transcript);
+    // See willCallBackLater.
+    const callsBackLater = !notes.street && willCallBackLater(callerTextsSoFar);
     // See numberDeclinedNote.
     const numberDeclined =
       isTrailingOff || wantsItAgain
@@ -965,6 +969,7 @@ export class HandleTurnUseCase {
       doubtsTheCallback ||
       paysTwice ||
       goodbye ||
+      callsBackLater ||
       upsetWantsPerson ||
       soliciting ||
       screenBeforeTransfer ||
@@ -1004,6 +1009,8 @@ export class HandleTurnUseCase {
       annotatedTranscript = `${TRAILING_FRAGMENT_NOTE} ${annotatedTranscript}`;
     } else if (goodbye) {
       annotatedTranscript = `${conversation.leadId ? SAVED_GOODBYE_NOTE : UNSAVED_GOODBYE_NOTE} ${annotatedTranscript}`;
+    } else if (callsBackLater) {
+      annotatedTranscript = `${CALLS_BACK_LATER_NOTE} ${annotatedTranscript}`;
     } else if (upsetWantsPerson) {
       annotatedTranscript = `${UPSET_TRANSFER_NOTE} ${annotatedTranscript}`;
     } else if (soliciting) {

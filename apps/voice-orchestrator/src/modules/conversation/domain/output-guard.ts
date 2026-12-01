@@ -102,6 +102,14 @@ const DISPATCH_CLAIM = new RegExp(
  * said to someone asking about a remodel estimate, and on another run "the
  * estimate visit is typically done for free".
  */
+/**
+ * 2026-12-01 live call: asked to change the name, Grace said it cost
+ * nothing, and the price checks put "I don't have that here, but the team
+ * will go over the price when they call" in the middle of the name change.
+ * What a name change costs is not a price claim about the work.
+ */
+const ABOUT_THE_NAME = /\b(?:name|spell\w*)\b/i;
+
 export const SAFE_FEE_LINE = "The team will confirm any charge for the visit when they call.";
 const VISIT_WORDS =
   /\b(estimates?|visits?|quotes?|consultations?|assessments?|diagnos\w*|trip|service call|come out|coming out)\b/i;
@@ -1377,6 +1385,7 @@ export class OutputGuard {
       const aboutTheVisitCharge =
         !isQuestion(sentence) &&
         ((VISIT_WORDS.test(plain) && FEE_WORDS.test(plain)) || IS_FREE.test(plain)) &&
+        !ABOUT_THE_NAME.test(plain) &&
         !DIAGNOSTIC_CHARGE.test(plain) &&
         !FREE_WITH_ITS_CONDITION.test(plain) &&
         !/\b(?:off|coupon|discount)\b/i.test(plain);
@@ -1390,6 +1399,7 @@ export class OutputGuard {
       if (
         !isQuestion(sentence) &&
         ((VISIT_WORDS.test(plain) && FEE_WORDS.test(plain)) || IS_FREE.test(plain)) &&
+        !ABOUT_THE_NAME.test(plain) &&
         // See DIAGNOSTIC_CHARGE and FREE_WITH_ITS_CONDITION: both halves of
         // this are answered now, so the guard no longer blocks them.
         !DIAGNOSTIC_CHARGE.test(plain) &&
@@ -1438,6 +1448,7 @@ export class OutputGuard {
         !isQuestion(sentence) &&
         PRICE_POLICY_WORDS.test(plain) &&
         PRICE_POLICY_CLAIM.test(plain) &&
+        !ABOUT_THE_NAME.test(plain) &&
         // See PRICE_POLICY_DENIAL: a surcharge said to APPLY is published
         // and errs the safe way, so only a denial, or a promise of money
         // off, is replaced.

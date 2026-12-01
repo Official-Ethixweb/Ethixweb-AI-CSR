@@ -1481,3 +1481,15 @@ describe("'anything else?' is asked once a call (2026-12-01 test call)", () => {
     );
   });
 });
+
+describe("what a name change costs is not a price claim (2026-12-01 live call)", () => {
+  it.each(["There's no extra charge to change your name.", "Changing the name is free."])(
+    "keeps %p",
+    (reply) => {
+      expect(new OutputGuard().apply(reply)).toBe(reply);
+    },
+  );
+  it("still stops a free-estimate claim", () => {
+    expect(new OutputGuard().apply("The estimate is free.")).not.toBe("The estimate is free.");
+  });
+});

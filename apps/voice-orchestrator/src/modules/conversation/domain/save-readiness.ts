@@ -892,7 +892,14 @@ export function zipDisputedNote(
     return null;
   }
   const lastAsked = lastAgentText ?? "";
+  // QA client1130-04: "no that's not right" to the WHOLE closing readback
+  // (name, street and ZIP) is not about the ZIP; that one asks which part.
+  const zipOnlyQuestion =
+    !/\b[A-Z](?:-[A-Z]){2,}\b/.test(lastAsked) &&
+    !/\bhave it right\b/i.test(lastAsked) &&
+    !/\b(?:street|st|avenue|ave|road|rd|lane|ln|drive|dr|way|boulevard|blvd|place|pl|court|ct|terrace|parkway)\b/i.test(lastAsked);
   const negatedZipReadback =
+    zipOnlyQuestion &&
     ZIP_ASKED.test(lastAsked) &&
     /\?\s*$/.test(lastAsked.trim()) &&
     !/\b(?:number|reach you|call you)\b/i.test(lastAsked) &&

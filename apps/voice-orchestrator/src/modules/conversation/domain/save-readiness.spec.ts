@@ -988,6 +988,15 @@ describe("zipDisputedNote (2026-12-04, Amar's 3rd call)", () => {
     expect(zipDisputedNote("but you forgot to take my zip code", numberReadback)).toContain("correct ZIP code");
   });
 
+  it("leaves a no to the whole closing readback alone (QA client1130-04)", () => {
+    expect(
+      zipDisputedNote(
+        "no that's not right",
+        "Let me make sure I have it right: Dana, D-A-N-A, Whitfield, at 1-2-oh-oh Pine Street, ZIP 9-8-1-oh-1. Is that right?",
+      ),
+    ).toBeNull();
+  });
+
   it("stays out of the way otherwise", () => {
     expect(zipDisputedNote("yeah that's correct", zipReadback)).toBeNull();
     expect(zipDisputedNote("no it's nine eight one two two", zipReadback)).toBeNull();

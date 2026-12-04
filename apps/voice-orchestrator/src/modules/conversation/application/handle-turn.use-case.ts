@@ -1148,6 +1148,12 @@ export class HandleTurnUseCase {
           Boolean(notes.phone ?? conversation.callerAni),
       );
     }
+    // See selfCorrectionNote. Added alongside any directive: it only says
+    // which of two words the caller meant, so it never competes with one.
+    const selfCorrection = isTrailingOff ? null : selfCorrectionNote(command.transcript);
+    if (selfCorrection) {
+      annotatedTranscript = `${selfCorrection} ${annotatedTranscript}`;
+    }
     // See call-notes.ts: what the caller already said, restated every turn so
     // nothing they gave is asked for again or said back under a new name.
     // Skipped while trailing off — see the priority comment above.
@@ -4000,3 +4006,26 @@ export function callerIdNotYetOffered(
  */
 export const SAVE_BRIDGE_LINE = "Okay, one moment. ";
 const SAVE_BRIDGE_TOOLS: ReadonlySet<string> = new Set(["createCustomer", "createLead", "updateLead"]);
+
+/**
+ * QA amar-04 (Amar's 4th script): "do you guys service bellevue sorry i
+ * mean seattle" got "We serve both Bellevue and Seattle. Which one is your
+ * home in?" A caller who corrects themselves mid-sentence has already said
+ * which one they mean; asking again is the "doesn't understand when she's
+ * being corrected" Amar reported on his 3rd call.
+ */
+const SELF_CORRECTION =
+  /\b([a-z]+(?: [a-z]+)?)[,.]? (?:sorry|oops|no|wait|i'?m sorry|my bad)[,.]? i mean(?:t)? ([a-z]+(?: [a-z]+)?)\b/i;
+const NOT_A_CORRECTED_WORD = new Set(["i", "it", "is", "um", "uh", "like", "yeah", "the", "a", "and", "so"]);
+export function selfCorrectionNote(latestCallerText: string): string | null {
+  const match = SELF_CORRECTION.exec(latestCallerText.toLowerCase());
+  if (!match) {
+    return null;
+  }
+  const said = match[1]!.split(" ").at(-1)!;
+  const meant = match[2]!.split(" ")[0]!;
+  if (NOT_A_CORRECTED_WORD.has(said) || NOT_A_CORRECTED_WORD.has(meant) || said === meant) {
+    return null;
+  }
+  return `[The caller corrected themselves: they said "${said}" but mean "${meant}". Go only by "${meant}", never mention "${said}", and do not ask which one.]`;
+}

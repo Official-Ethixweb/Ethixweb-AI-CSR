@@ -25,6 +25,7 @@ import {
   callsBackLaterSave,
   callerIdNotYetOffered,
   SAVE_BRIDGE_LINE,
+  selfCorrectionNote,
 } from "./handle-turn.use-case";
 
 function fakeToolDefinition(name: string): ToolDefinition {
@@ -6565,5 +6566,18 @@ describe("callerIdNotYetOffered (2026-12-04, Akash)", () => {
   it("never over a number the caller said, or with no caller ID", () => {
     expect(callerIdNotYetOffered("+17207832385", "2065550168", [])).toBeNull();
     expect(callerIdNotYetOffered(null, null, [])).toBeNull();
+  });
+});
+
+describe("selfCorrectionNote (QA amar-04: bellevue, sorry I mean seattle)", () => {
+  it("names the word they meant", () => {
+    const note = selfCorrectionNote("actually before we schedule anything do you guys service bellevue sorry i mean seattle");
+    expect(note).toContain('mean "seattle"');
+    expect(note).toContain('said "bellevue"');
+  });
+  it("stays quiet otherwise", () => {
+    expect(selfCorrectionNote("i mean it's been leaking for a while")).toBeNull();
+    expect(selfCorrectionNote("the sink, sorry, i mean it's really bad")).toBeNull();
+    expect(selfCorrectionNote("my sink is clogged")).toBeNull();
   });
 });

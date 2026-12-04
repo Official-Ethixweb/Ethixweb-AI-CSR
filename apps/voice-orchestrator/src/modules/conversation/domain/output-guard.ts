@@ -297,6 +297,10 @@ const META_LEAK =
   /\b(per (the|my) (instructions?|prompt|rules?|guidelines?)|according to (the|my) (instructions?|prompt|guidelines?)|the (caller|customer) (has|had|already|just|is|said|wants|signed)|already said goodbye|ended the call|the call is over|system note|as an ai\b|my (system )?prompt|no further (response|action) (is )?(needed|required|necessary)|\b(this|that|my|the next|in this) turn\b|(i'?m |i am |i'?ve |i have )(flagg|mark)(ed|ing) (this|it|that)( as| now|\b)|\bretrying\b|\b(i'?ll|i will|let me) retry\b|\bthe system (wants|needs|says|requires|rejected|flagged|won'?t|didn'?t|is asking)\b|(i'?m|i am) (checking|looking into|looking up|pulling up) (that|this|it|your)\b|\blet me (check|look up|pull up|look into|see) (that|this|it|your|on that|how)\b|\b(saving|submitting|sending) (your|the|this) (request|info|information|details|lead)( now)?\b)/i;
 
 /**
+ * QA client1204-03 (Amar's 3rd call, replayed): "The system still isn't
+ * taking the address field. I'm having trouble saving your address on my
+ * end." A refused save is never the caller's business.
+ *
  * The last four alternatives: strict QA 2026-11-30, said aloud to callers:
  * "I need a clear yes to the name and address before saving. I'll ask again
  * plainly." (vendor-02) and "They now say 1, 9, 1, 2 ..." (tester-08).
@@ -308,7 +312,7 @@ const META_LEAK =
  * starts with "Need to", so such sentences are dropped.
  */
 const REASONING_LEAK =
-  /\b(the|in the|request|call|my) notes\b|\b(refused|rejected)\b|\b(complaint|new|the|a|this) lead\b|\bcreate (the|a) (lead|record|request)\b|\b(i'?ll|i will|let me|i need to) save\b|\b(couldn'?t|could not|can'?t|cannot) (update|save|add|submit|create)\b|\b(on file|in (the|our) system|the record)\b|\b(escalateEmergency|createCustomer|createLead|updateLead|searchCustomer|transferToHuman|getServiceAreas|getBusinessHours|lookupPreviousCalls)\b|\bcaller\b|^\s*(i )?need to (call|ask|check|use|run|respond|reply|confirm|get)\b|^\s*(speak|respond|reply) (in|with)\b|\bbefore sav(e|ing)\b|\b(i'?ll|i will|let me) ask (again|that again|it again)\b|\bi need a clear (yes|no|answer)\b|\bthey now say\b/i;
+  /\b(the|in the|request|call|my) notes\b|\b(refused|rejected)\b|\b(complaint|new|the|a|this) lead\b|\bcreate (the|a) (lead|record|request)\b|\b(i'?ll|i will|let me|i need to) save\b|\b(couldn'?t|could not|can'?t|cannot) (update|save|add|submit|create)\b|\b(on file|in (the|our) system|the record)\b|\b(escalateEmergency|createCustomer|createLead|updateLead|searchCustomer|transferToHuman|getServiceAreas|getBusinessHours|lookupPreviousCalls)\b|\bcaller\b|^\s*(i )?need to (call|ask|check|use|run|respond|reply|confirm|get)\b|^\s*(speak|respond|reply) (in|with)\b|\bbefore sav(e|ing)\b|\b(i'?ll|i will|let me) ask (again|that again|it again)\b|\bi need a clear (yes|no|answer)\b|\bthey now say\b|\b(?:not able|unable) to save\b|\btrouble saving\b|\b(?:address|name|phone|zip) field\b|\bthe system (?:still )?(?:isn'?t|is not|won'?t|doesn'?t) (?:taking|accept\w*|sav\w*|tak\w*)\b/i;
 
 const ACK_WORDS = "(?:got it|gotcha|okay|ok|alright|all right|perfect|great|sure|understood)";
 /** A filler a model puts in front of an acknowledgment ("Yeah, I got it"). */

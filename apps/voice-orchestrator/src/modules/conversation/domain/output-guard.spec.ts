@@ -531,6 +531,17 @@ describe("the callback number is read back exactly", () => {
     expect(said).not.toContain("two-zero-six");
   });
 
+  it("never tells the caller a save was refused (QA client1204-03)", () => {
+    const said = guard().apply(
+      "Got it, the ZIP is 9-8-1-2-2. The system still isn't taking the address field. I'm having trouble saving your address on my end. Anything else I can help with?",
+    );
+    expect(said).not.toMatch(/system|field|trouble saving/i);
+    expect(said).toMatch(/9-8-1-2-2/);
+    expect(guard().apply("I'm sorry, I'm still not able to save your request from here.")).not.toMatch(/able to save/);
+    // The honest line for a real outage still gets through.
+    expect(guard().apply("I'm not able to submit this from here, so please call back directly if it's urgent.")).toMatch(/not able to submit/);
+  });
+
   // 2026-12-04, Amar's 3rd call: gpt-4o-mini mixed digits and words, which
   // neither run pattern knew, so an 11-digit number was read to him.
   it("fixes a number read back half in digits, half in words (client1204 call 3)", () => {

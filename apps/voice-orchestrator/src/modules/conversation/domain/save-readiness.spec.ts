@@ -12,6 +12,7 @@ import {
   addressAsGivenNote,
   numberDeclinedNote,
   zipDisputedNote,
+  spokenNumberNotReadBack,
 } from "./save-readiness";
 
 const asked = "Is the number you're calling from the best number to reach you?";
@@ -993,5 +994,18 @@ describe("zipDisputedNote (2026-12-04, Amar's 3rd call)", () => {
     expect(zipDisputedNote("no it's not", numberReadback)).toBeNull();
     expect(zipDisputedNote("no hot water at all", "What's going on today?")).toBeNull();
     expect(zipDisputedNote("my zip code is nine eight one one eight", "And the ZIP?")).toBeNull();
+  });
+});
+
+describe("spokenNumberNotReadBack (2026-12-04, Amar's 1st and 3rd calls)", () => {
+  const gave = ["no it's not", "it's two zero six five five five zero one six eight"];
+  it("is true until Grace has said the number back", () => {
+    expect(spokenNumberNotReadBack(gave, ["What's the best number to reach you?"])).toBe(true);
+    expect(
+      spokenNumberNotReadBack(gave, ["Is 2-oh-6-5-5-5-oh-1-6-8 the right number?"]),
+    ).toBe(false);
+  });
+  it("is false when the caller gave no number", () => {
+    expect(spokenNumberNotReadBack(["yeah that's correct"], ["Is that right?"])).toBe(false);
   });
 });

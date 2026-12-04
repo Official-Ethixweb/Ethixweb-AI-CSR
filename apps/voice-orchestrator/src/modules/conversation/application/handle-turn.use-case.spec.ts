@@ -2168,6 +2168,36 @@ describe("HandleTurnUseCase", () => {
     expect(sent).toContain("Call transferToHuman in THIS reply");
   });
 
+  // 2026-12-04, Amar's 3rd call: createCustomer before the new number was
+  // read back, refused, retried: a 5-second reply.
+  it("does not offer createCustomer until a number the caller gave is read back (client1204 call 3)", async () => {
+    const repository = new FakeConversationRepository();
+    repository.seed(baseConversation({ customerId: "cust-1", customerDetailsOnFile: true, transcript: [
+          { speaker: "caller", text: "it's david thompson", turnIndex: 0, offsetMs: 0, confidence: null, at: "2026-12-04T05:48:00Z" },
+          { speaker: "caller", text: "it's three seven four two example avenue southwest my zip code is nine eight one one eight", turnIndex: 1, offsetMs: 0, confidence: null, at: "2026-12-04T05:48:00Z" },
+          { speaker: "agent", text: "Let me make sure I have it right: David, D-A-V-I-D, Thompson, at 3-7-4-2 example avenue southwest, ZIP 9-8-1-1-8. Is that right?", turnIndex: 2, offsetMs: 0, confidence: null, at: "2026-12-04T05:48:00Z" },
+          { speaker: "caller", text: "yeah that's correct", turnIndex: 3, offsetMs: 0, confidence: null, at: "2026-12-04T05:48:00Z" },
+          { speaker: "agent", text: "What's the best number to reach you?", turnIndex: 4, offsetMs: 0, confidence: null, at: "2026-12-04T05:48:00Z" },
+    ] }));
+    const aiProvider = new FakeAiProvider();
+    aiProvider.responses = [
+      [
+        { type: "text_delta", text: "Is 2-oh-6-5-5-5-oh-1-6-8 the right number?" },
+        { type: "done", stopReason: "end_turn" },
+      ],
+    ];
+    const { useCase } = buildUseCase({ aiProvider, repository });
+    await useCase.execute(
+      baseCommand({
+        transcript: "it's two zero six five five five zero one six eight",
+        allowedTools: ["createCustomer", "createLead"],
+      }),
+    );
+    const offered = aiProvider.requests[0]?.tools?.map((tool: { name: string }) => tool.name) ?? [];
+    expect(offered).not.toContain("createCustomer");
+    expect(aiProvider.requests).toHaveLength(1);
+  });
+
   // 2026-12-04, Amar's 1st call: saved as Michael, then re-saved as "Before"
   // from "call me before arriving", and Grace asked him to spell his name.
   it("keeps a saved caller's name when the model re-saves under a name never given (client1204 call 1)", async () => {

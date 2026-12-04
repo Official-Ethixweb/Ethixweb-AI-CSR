@@ -50,6 +50,7 @@ import {
   zipDisputedNote,
   saveBlockedReason,
   saveCannotSucceedYet,
+  spokenNumberNotReadBack,
   shouldNudgeForCallbackNumber,
   zipMissingNote,
 } from "../domain/save-readiness";
@@ -1381,11 +1382,16 @@ export class HandleTurnUseCase {
       gasLeak ||
       isHardEmergency([...callerTextsSoFar, command.transcript]) ||
       [...callerTextsSoFar, command.transcript].some((text) => mightWantAPerson(text));
+    // See spokenNumberNotReadBack: checked with a customer on file too, since
+    // the gate refuses a re-save just the same.
+    const numberNotReadBack = spokenNumberNotReadBack(callerTextsSoFar, agentTextsSoFar);
     const toolsThisTurn = tools.filter(
       (tool) =>
         !(emergencyPreChecked && tool.name === "escalateEmergency") &&
         !((soliciting || screenBeforeTransfer || !personAskedFor) && tool.name === "transferToHuman") &&
-        !(saveNotReady && (tool.name === "createCustomer" || tool.name === "createLead")),
+        !(saveNotReady && (tool.name === "createCustomer" || tool.name === "createLead")) &&
+        !(numberNotReadBack && tool.name === "createCustomer") &&
+        !(numberNotReadBack && !hasUsableCustomer(conversation) && tool.name === "createLead"),
     );
 
     // See IN_DANGER. Not left to the model: 2026-10-25, live test, it said

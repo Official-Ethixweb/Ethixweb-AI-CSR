@@ -917,3 +917,19 @@ function collapseZipWords(text: string): string {
     .toLowerCase()
     .replace(/\b(zero|oh|one|two|three|four|five|six|seven|eight|nine)\b[\s,-]*/g, (_, w: string) => digit[w]!);
 }
+
+/**
+ * 2026-12-04, Amar's 1st and 3rd calls: he gave a callback number, and on
+ * the next turns gpt-4o-mini called createCustomer before Grace had read it
+ * back. The gate refused it (phone_differs..., new_callback_number_not_read_back),
+ * the model tried again, and each refusal was another model call: replies
+ * of 5 to 8 seconds. A number the caller gave that Grace has not said back
+ * yet blocks createCustomer whatever its arguments, so it is not offered.
+ */
+export function spokenNumberNotReadBack(
+  callerTexts: readonly string[],
+  agentTexts: readonly string[],
+): boolean {
+  const spoken = spokenPhoneDigits(callerTexts);
+  return spoken !== null && !agentTexts.some((text) => saysDigits(text, spoken));
+}

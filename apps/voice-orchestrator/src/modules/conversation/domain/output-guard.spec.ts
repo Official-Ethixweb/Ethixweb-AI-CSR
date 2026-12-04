@@ -1600,3 +1600,23 @@ describe("callerIdToOffer (2026-12-04, Akash: why ask the number he is calling f
     expect(guard(null).apply("Can I have your callback number, please?")).toMatch(/Can I have/);
   });
 });
+
+describe("home or business is not asked over and over (QA amar-02, amar-03)", () => {
+  const guard = (history: string[], callerJustAsked: boolean) =>
+    new OutputGuard(history.slice(-3), false, "", null, null, false, [], [], false, false, history, null, callerJustAsked);
+  it("is not asked again right after the caller answered it with a question", () => {
+    const said = guard(["We have $250 off right now. Is this your home?"], true).apply(
+      "I don't have financing details, so I'll make sure the team knows you asked. Is this a home, or a business?",
+    );
+    expect(said).toContain("financing");
+    expect(said).not.toMatch(/home|business/);
+  });
+  it("is asked at most twice in a call", () => {
+    const history = ["Is this for your home?", "Thanks, Robert. What's the address?", "Is this a home or a business?", "Got it."];
+    expect(guard(history, false).apply("You're all set. Is this for your home?")).not.toMatch(/home/);
+  });
+  it("is still asked the first time, and again later once", () => {
+    expect(guard(["Can I get your name?"], false).apply("Thanks, Robert. Is this for your home?")).toMatch(/home/);
+    expect(guard(["Is this for your home?", "What's the address?"], false).apply("Is this a home or a business?")).toMatch(/home/);
+  });
+});

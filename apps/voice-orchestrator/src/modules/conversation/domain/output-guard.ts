@@ -566,6 +566,7 @@ export type GuardAction =
   | "wrong_spelling"
   | "wrong_phone_readback"
   | "caller_id_offered"
+  | "home_ask_repeated"
   | "wrong_zip_readback"
   | "second_question"
   | "after_confirmation"
@@ -588,6 +589,19 @@ export type GuardAction =
  */
 // 2026-10-27 tester call: "+7207832385" was read out as "plus 7-2-oh-...". A
 // "+" or "plus" without the 1 goes with the number too.
+/**
+ * QA amar-02 and amar-03 (Amar's own scripts, 2026-12-04): a caller who kept
+ * asking about price and timing heard "Is this for your home?", "Is this your
+ * home?", "Is this a home, or a business?" four times in one call, each worded
+ * a little differently, so the word-for-word repeat check never caught it.
+ * The question is asked at most twice a call, and never right after the
+ * caller answered the last one with a question of their own: the team can
+ * find out on the callback.
+ */
+const HOME_OR_BUSINESS_ASK =
+  /\b(?:is (?:this|it|that)|this is) (?:for )?(?:your |a |at your )?(?:home|house|residence|residential|business|commercial)\b|\bhome,? or (?:a |for a |your )?business\b|\b(?:residential|home) or commercial\b/i;
+const HOME_ASK_LIMIT = 2;
+
 /** A question asking the caller for a number: see OutputGuard's callerIdToOffer. */
 const CALLER_ID_ASK =
   /\b(?:can|could|may) (?:i|we) (?:have|get|grab|take)\b[^?]*\bnumber\b|\bwhat(?:'?s| is| would be)\b[^?]*\b(?:phone|callback|call-back|call back|contact|best|good|cell|mobile) number\b|\b(?:can|could|would) you (?:give|provide|share|tell)\b[^?]*\bnumber\b|\b(?:phone|callback|call-back|contact) number\b[^?]*\b(?:please|to reach you)\b/i;
@@ -1097,6 +1111,8 @@ export class OutputGuard {
     this.anythingElseAsked = (allAgentReplies.length > 0 ? allAgentReplies : recentAgentReplies).some(
       (reply) => ANYTHING_ELSE.test(reply),
     );
+    const everyReply = allAgentReplies.length > 0 ? allAgentReplies : recentAgentReplies;
+    this.homeAsks = everyReply.filter((reply) => HOME_OR_BUSINESS_ASK.test(reply)).length;
     this.recentStatementDigits = statements.map(digitsIn);
     this.recentStatementLetters = statements.map(lettersIn);
     // On a second pass of the same turn the previous COMPLETED turn's reply is
@@ -1104,6 +1120,7 @@ export class OutputGuard {
     const previousReply = alreadySpokeThisTurn
       ? recentAgentReplies.at(-2)
       : recentAgentReplies.at(-1);
+    this.homeAskedLastTurn = previousReply !== undefined && HOME_OR_BUSINESS_ASK.test(previousReply);
     this.questionsLastTurn = previousReply
       ? splitSentences(previousReply)
           .filter((sentence) => isQuestion(sentence))
@@ -1308,6 +1325,9 @@ export class OutputGuard {
   private detailSaidThisReply = false;
   /** An "anything else?" was already asked earlier in the call; see ANYTHING_ELSE. */
   private readonly anythingElseAsked: boolean;
+  /** See HOME_OR_BUSINESS_ASK. */
+  private readonly homeAsks: number;
+  private readonly homeAskedLastTurn: boolean;
 
   apply(rawSegment: string): string {
     const segment = this.withoutStageDirections(rawSegment);
@@ -1371,6 +1391,14 @@ export class OutputGuard {
         this.actions.push("caller_id_offered");
         sentence = `And is ${spellDigits(this.callerIdToOffer)} the best number to reach you?`;
         slow = true;
+      }
+      if (
+        isQuestion(sentence) &&
+        HOME_OR_BUSINESS_ASK.test(sentence) &&
+        (this.homeAsks >= HOME_ASK_LIMIT || (this.homeAskedLastTurn && this.callerJustAsked))
+      ) {
+        this.actions.push("home_ask_repeated");
+        continue;
       }
       if (this.prefersText && TEAM_WILL_CALL.test(sentence)) {
         this.actions.push("call_promised_to_texter");

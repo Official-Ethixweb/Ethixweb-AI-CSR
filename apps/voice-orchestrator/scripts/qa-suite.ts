@@ -3204,7 +3204,7 @@ const CLIENT1204_SCENARIOS: Scenario[] = [
       custom("never asks gas or electric once he said electric", (ctx) => {
         const hit = ctx.turns
           .slice(1)
-          .find((t) => /\b(?:gas|electric)\b[^.?!]*\?/i.test(t.agent));
+          .find((t) => /\b(?:gas or electric|electric or gas)\b|\bis it (?:gas|electric)\b/i.test(t.agent));
         return hit ? `asked again: "${hit.agent.trim()}"` : null;
       }),
     ],

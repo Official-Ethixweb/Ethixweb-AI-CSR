@@ -1664,6 +1664,42 @@ export class HandleTurnUseCase {
           });
           continue;
         }
+        // QA client1204-01: Claude called createCustomer on a turn it was not
+        // offered (the number was not read back yet). A save or
+        // update the code withheld this turn is refused here, before any gate:
+        // a second gate refusal in one turn is waived (SOFT_SAVE_GATES).
+        // Only the two reasons added 2026-12-04; older withholding reasons
+        // keep their own gate replies.
+        const withheldToday =
+          (toolCall.name === "createCustomer" && numberNotReadBack) ||
+          (toolCall.name === "createLead" && numberNotReadBack && !hasUsableCustomer(conversation)) ||
+          (toolCall.name === "updateLead" && !conversation.leadId);
+        if (withheldToday && !toolsThisTurn.some((tool) => tool.name === toolCall.name)) {
+          // Counted as an attempt, exactly as a gate refusal would be.
+          if (toolCall.name === "createCustomer") {
+            conversation.customerCaptureAttempted = true;
+          }
+          if (toolCall.name === "createLead") {
+            conversation.leadEverAttempted = true;
+          }
+          this.logger.warn("refused a tool the model was not offered this turn", {
+            tenantId: conversation.tenantId,
+            conversationId: conversation.id,
+            toolName: toolCall.name,
+          });
+          pushMessage({
+            role: "tool",
+            toolCallId: toolCall.id,
+            content: JSON.stringify({
+              status: "not_available_yet",
+              note:
+                toolCall.name === "createCustomer" || toolCall.name === "createLead"
+                  ? "Not saved: confirm what is still missing first (read back a number they gave, digit by digit, and ask if it is right). Do not mention saving."
+                  : "Not available right now. Carry on helping the caller.",
+            }),
+          });
+          continue;
+        }
         if (toolCall.name === "transferToHuman" && !personAskedFor && !soliciting) {
           pushMessage({
             role: "tool",

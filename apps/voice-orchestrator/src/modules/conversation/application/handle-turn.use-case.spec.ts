@@ -2168,6 +2168,32 @@ describe("HandleTurnUseCase", () => {
     expect(sent).toContain("Call transferToHuman in THIS reply");
   });
 
+  // QA client1204-01: Claude called createCustomer on a turn it was not offered.
+  it("refuses a save the model was not offered, before any gate can waive it (QA client1204-01)", async () => {
+    const repository = new FakeConversationRepository();
+    repository.seed(baseConversation({ callerAni: "+12065550123", transcript: [
+      { speaker: "caller", text: "my name is michael, four eight two seven example avenue northwest, nine eight one zero seven", turnIndex: 0, offsetMs: 0, confidence: null, at: "2026-12-04T05:37:00Z" },
+      { speaker: "agent", text: "Let me make sure I have it right: Michael, M-I-C-H-A-E-L, at 4-8-2-7 example avenue northwest, ZIP 9-8-1-oh-7. Is that right?", turnIndex: 1, offsetMs: 0, confidence: null, at: "2026-12-04T05:37:00Z" },
+      { speaker: "caller", text: "my phone number is two zero six five five five zero one four seven and my kitchen sink is backed up", turnIndex: 2, offsetMs: 0, confidence: null, at: "2026-12-04T05:37:00Z" },
+      { speaker: "agent", text: "Sorry about the sink. Is any water standing in it right now?", turnIndex: 3, offsetMs: 0, confidence: null, at: "2026-12-04T05:37:00Z" },
+    ] }));
+    const save = { id: "c1", name: "createCustomer", arguments: { name: { first: "Michael" }, phone: "+12065550147", address: { street: "4827 example avenue northwest", zip: "98107" } } };
+    const aiProvider = new FakeAiProvider();
+    aiProvider.responses = [
+      [{ type: "tool_call", toolCall: save }, { type: "done", stopReason: "tool_use" }],
+      [{ type: "tool_call", toolCall: { ...save, id: "c2" } }, { type: "done", stopReason: "tool_use" }],
+      [{ type: "text_delta", text: "And is 2-oh-6-5-5-5-oh-1-4-7 the best number to reach you?" }, { type: "done", stopReason: "end_turn" }],
+    ];
+    const saveHandler = { execute: jest.fn().mockResolvedValue({ customer_id: "cust-9", created: true }) };
+    const { useCase } = buildUseCase({
+      aiProvider,
+      repository,
+      registeredTools: [{ name: "createCustomer", handler: saveHandler }],
+    });
+    await useCase.execute(baseCommand({ transcript: "no it's not overflowing", allowedTools: ["createCustomer"] }));
+    expect(saveHandler.execute).not.toHaveBeenCalled();
+  });
+
   // QA client1204-03: after a ZIP correction the model saved with no street,
   // was refused twice, and told the caller it could not save.
   it("fills in the confirmed street when a save leaves it out (client1204 call 3)", async () => {

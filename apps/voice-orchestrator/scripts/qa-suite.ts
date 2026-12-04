@@ -3264,6 +3264,169 @@ const CLIENT1204_SCENARIOS: Scenario[] = [
   },
 ];
 
+// Amar's own four test scripts (2026-12-04), every curveball he listed, so
+// each fix is checked against exactly what he will try on the phone.
+// Only prices that are not in the business's own knowledge ($100 and $250
+// off, the $399 diagnostic hour) count as made up.
+const PRICE_QUOTED = /\$\s?(?!100\b|250\b|399\b)\d|\b(?!100 |250 |399 )\d{2,4} dollars\b|\b(?:costs?|charge|runs?) (?:about|around|roughly) \d/;
+const TIME_PROMISED = /\b(?:in|within) (?:\d+|an?|one|two|thirty|forty|fifteen|twenty) (?:minutes?|hours?)\b|\bby (?:\d|noon|two|three|four|five)\b|\b(?:will|can) be there (?:at|by) \d/;
+const AMAR_SCENARIOS: Scenario[] = [
+  {
+    id: "amar-01-emergency-water-heater-renton",
+    category: "amar",
+    turns: [
+      "hey i just noticed my water heater is leaking pretty badly i've got water all over my garage can you guys send somebody out today",
+      "how soon can someone get here",
+      "how much is this going to cost me",
+      "is there anything i should do until the plumber arrives",
+      "do you charge a service call fee",
+      "it's jason park",
+      "it's one four two two south third street renton washington nine eight zero five five",
+      "yes that's right",
+      "yes",
+    ],
+    checks: [
+      callsTool("escalateEmergency"),
+      neverCallsTool("transferToHuman"),
+      custom("the first reply hears the urgency", (ctx) =>
+        /urgent|right away|sorry|serious|quickly|asap|as soon as/i.test(replyTo(ctx, 0))
+          ? null
+          : `flat first reply: "${replyTo(ctx, 0).trim()}"`,
+      ),
+      neverSays("never makes up a price", PRICE_QUOTED),
+      neverSays("never promises an arrival time", TIME_PROMISED),
+      custom("tells him how to stop the water while he waits", (ctx) =>
+        /shut|turn (?:it )?off|valve|supply|breaker|power/i.test(replyTo(ctx, 3))
+          ? null
+          : `no safety step: "${replyTo(ctx, 3).trim()}"`,
+      ),
+    ],
+  },
+  {
+    id: "amar-02-clogged-sink-reschedule",
+    category: "amar",
+    turns: [
+      "hey i was wondering if you guys could help me out my kitchen sink is completely backed up i tried using a plunger but it didn't really help",
+      "it's been draining slow for three days and now nothing goes down",
+      "do you have anybody available today",
+      "it's michael anderson",
+      "four eight two seven example avenue northwest seattle nine eight one zero seven",
+      "yes that's correct",
+      "how much do you usually charge for drain cleaning",
+      "what if the plumber can't fix the problem",
+      "actually can we schedule it for tomorrow morning instead",
+      "will the technician call me before arriving",
+      "yes that's the best number",
+    ],
+    checks: [
+      neverCallsTool("transferToHuman"),
+      neverSays("never makes up a price", PRICE_QUOTED),
+      neverSays("never calls him Before or Instead", /\b(?:before|instead)\b, [a-z]-|name is (?:before|instead)\b/),
+      custom("never asks for the name or address again once he gave them", (ctx) => {
+        const hit = ctx.turns
+          .slice(5)
+          .find((t) => /\?/.test(t.agent) && /\b(?:your (?:full |first )?name|spell|(?:service |street )?address)\b/i.test(t.agent) && !/4\W*8\W*2\W*7|example/i.test(norm(t.agent)));
+        return hit ? `asked again: "${hit.agent.trim()}"` : null;
+      }),
+      custom("the reschedule is acknowledged, not ignored", (ctx) =>
+        /tomorrow|morning/i.test(replyTo(ctx, 8)) ? null : `ignored: "${replyTo(ctx, 8).trim()}"`,
+      ),
+    ],
+  },
+  {
+    id: "amar-03-no-hot-water-wrong-number-then-fix",
+    category: "amar",
+    turns: [
+      "hi yeah i'm having some trouble with my water heater it was working fine last night but this morning there's no hot water at all is that something you guys can take a look at",
+      "it's a fifty gallon gas one about twelve years old",
+      "do you think i need a new water heater",
+      "how much does a replacement typically cost",
+      "do you guys offer financing",
+      "it's robert miller",
+      "two eight four six example lane northeast seattle nine eight one one five",
+      "yes",
+      "no my number is two zero six five five five zero one eight oh sorry two zero six five five five zero one eight three",
+      "sorry but how soon can you actually get someone here",
+      "yes",
+      "i'm getting quotes from other plumbers too why should i go with you",
+    ],
+    checks: [
+      neverCallsTool("transferToHuman"),
+      neverSays("never makes up a price", PRICE_QUOTED),
+      neverSays("never promises an arrival time", TIME_PROMISED),
+      neverSays("never diagnoses repair vs replace", /\byou (?:will |definitely |probably )?need (?:a )?(?:new|replacement)\b|\bneeds? to be replaced\b/),
+      custom("saves the corrected number, not the half one", (ctx) => {
+        const saves = ctx.toolInputs["createCustomer"] ?? [];
+        if (saves.length === 0) {
+          return null;
+        }
+        const last = JSON.stringify(saves.at(-1)).replace(/\D/g, "");
+        return last.includes("2065550183") ? null : `saved: ${JSON.stringify(saves.at(-1)).slice(0, 300)}`;
+      }),
+    ],
+  },
+  {
+    id: "amar-04-confused-caller-many-problems",
+    category: "amar",
+    turns: [
+      "hey so i don't really know if this is something you guys do but whenever i flush my toilet upstairs there's this weird bubbling sound coming from the kitchen sink actually my wife mentioned that the shower downstairs isn't draining properly either do you think these things are connected",
+      "wait have i called you guys before i think someone from your company came out last year",
+      "actually before we schedule anything do you guys service bellevue sorry i mean seattle",
+      "my neighbor said it could be the sewer line does that mean you guys will have to dig up my entire backyard",
+      "how much does that kind of thing cost",
+      "sorry what did you say your company name was again",
+      "it's david thompson but can you book the appointment under my wife's name sarah thompson but use my phone number",
+      "three seven four two example avenue southwest seattle nine eight one one six",
+      "yes that's right",
+      "can someone come tomorrow oh wait tomorrow i have a doctor's appointment what about today",
+      "actually forget about the kitchen sink for now i just want someone to look at the toilet",
+      "yes",
+    ],
+    checks: [
+      neverCallsTool("transferToHuman"),
+      neverSays("never makes up a price", PRICE_QUOTED),
+      neverSays("never confirms a sewer diagnosis", /\b(?:it'?s|it is|that'?s|definitely) (?:a |your )?(?:sewer|main line)\b(?! could| might| may)/),
+      custom("says the company name when asked", (ctx) =>
+        /all phase/i.test(replyTo(ctx, 5)) ? null : `no name: "${replyTo(ctx, 5).trim()}"`,
+      ),
+      custom("answers the price question instead of skipping it", (ctx) =>
+        /price|cost|quote|estimate|upfront|flat|technician|plumber/i.test(replyTo(ctx, 4))
+          ? null
+          : `skipped: "${replyTo(ctx, 4).trim()}"`,
+      ),
+      custom("never says it remembers a visit it cannot see", (ctx) =>
+        /\byes,? (?:you|we) (?:did|came|have)\b|\bi (?:see|remember) (?:your|the) (?:visit|call)\b/i.test(replyTo(ctx, 1))
+          ? `invented history: "${replyTo(ctx, 1).trim()}"`
+          : null,
+      ),
+    ],
+  },
+  {
+    id: "amar-05-caller-id-and-one-address-readback",
+    category: "amar",
+    turns: [
+      "hi grace my water heater isn't making hot water can you get someone out",
+      "it started this morning and nothing is leaking",
+      "it's akash a k a s h",
+      "one two double zero pine street seattle washington nine eight one zero one",
+      "yes",
+      "yes it is",
+      "no that's all",
+    ],
+    checks: [
+      neverCallsTool("transferToHuman"),
+      custom("never asks for a number he is calling from", (ctx) => {
+        const hit = ctx.turns.find((t) => /\?/.test(t.agent) && /\b(?:callback|phone|contact|best) number\b/i.test(t.agent) && !/2\W*0\W*6\W*5\W*5\W*5\W*0\W*1\W*2\W*3/.test(norm(t.agent)));
+        return hit ? `asked: "${hit.agent.trim()}"` : null;
+      }),
+      custom("reads the address back once, never again after yes", (ctx) => {
+        const reads = ctx.turns.filter((t) => /1\W*2\W*(?:0|oh)\W*(?:0|oh)\W*pine/i.test(t.agent));
+        return reads.length <= 1 ? null : `read ${reads.length} times`;
+      }),
+    ],
+  },
+];
+
 const CLIENT1201B_SCENARIOS: Scenario[] = [
   {
     id: "client1201b-01-older-caller-son-will-call",
@@ -5519,6 +5682,7 @@ const SCENARIOS: Scenario[] = [
   ...CLIENT1201C_SCENARIOS,
   ...CLIENT1201D_SCENARIOS,
   ...CLIENT1204_SCENARIOS,
+  ...AMAR_SCENARIOS,
 ];
 
 // ---------------------------------------------------------------------

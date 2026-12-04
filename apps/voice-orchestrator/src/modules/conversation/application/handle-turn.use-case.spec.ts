@@ -2168,6 +2168,62 @@ describe("HandleTurnUseCase", () => {
     expect(sent).toContain("Call transferToHuman in THIS reply");
   });
 
+  // 2026-12-04, Amar's 1st call: saved as Michael, then re-saved as "Before"
+  // from "call me before arriving", and Grace asked him to spell his name.
+  it("keeps a saved caller's name when the model re-saves under a name never given (client1204 call 1)", async () => {
+    const repository = new FakeConversationRepository();
+    repository.seed(
+      baseConversation({
+        customerId: "cust-1",
+        customerDetailsOnFile: true,
+        transcript: [
+          { speaker: "caller", text: "my name is michael and my address is four eight two seven example avenue", turnIndex: 0, offsetMs: 0, confidence: null, at: "2026-12-04T05:37:00Z" },
+          { speaker: "caller", text: "northwest so seattle washington and my zip code is nine eight one zero seven", turnIndex: 1, offsetMs: 0, confidence: null, at: "2026-12-04T05:37:00Z" },
+          { speaker: "agent", text: "Let me make sure I have it right: Michael, M-I-C-H-A-E-L, at 4-8-2-7 example avenue northwest, ZIP 9-8-1-oh-7. Is that right?", turnIndex: 2, offsetMs: 0, confidence: null, at: "2026-12-04T05:37:00Z" },
+          { speaker: "caller", text: "yeah that's correct", turnIndex: 3, offsetMs: 0, confidence: null, at: "2026-12-04T05:37:00Z" },
+          { speaker: "agent", text: "You're all set, Michael. The team will call you to set up a time.", turnIndex: 4, offsetMs: 0, confidence: null, at: "2026-12-04T05:37:00Z" },
+        ],
+      }),
+    );
+    const aiProvider = new FakeAiProvider();
+    aiProvider.responses = [
+      [
+        {
+          type: "tool_call",
+          toolCall: {
+            id: "call-1",
+            name: "createCustomer",
+            arguments: {
+              name: { first: "Before" },
+              phone: "+12065550147",
+              address: { street: "4827 example avenue northwest", city: "Seattle", state: "WA", zip: "98107" },
+            },
+          },
+        },
+        { type: "done", stopReason: "tool_use" },
+      ],
+      [
+        { type: "text_delta", text: "Yes, they'll call you before they arrive, Michael." },
+        { type: "done", stopReason: "end_turn" },
+      ],
+    ];
+    const createCustomerHandler = { execute: jest.fn().mockResolvedValue({ customer_id: "cust-2", created: true }) };
+    const { useCase } = buildUseCase({
+      aiProvider,
+      repository,
+      registeredTools: [{ name: "createCustomer", handler: createCustomerHandler }],
+    });
+
+    await useCase.execute(
+      baseCommand({ transcript: "and will the technician call me before arriving", allowedTools: ["createCustomer"] }),
+    );
+
+    expect(createCustomerHandler.execute).not.toHaveBeenCalled();
+    const toolResult = JSON.stringify(aiProvider.requests[1]?.messages ?? []);
+    expect(toolResult).toContain("already saved as Michael");
+    expect(toolResult).not.toContain("name_not_read_back");
+  });
+
   // 2026-12-04, Amar's 2nd call: "yeah that's correct" to an address
   // readback, and the model called transferToHuman ("caller_requested").
   it("never transfers a caller who did not ask for a person (client1204 call 2)", async () => {

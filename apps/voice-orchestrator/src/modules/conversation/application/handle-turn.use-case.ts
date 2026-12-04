@@ -2467,6 +2467,28 @@ export class HandleTurnUseCase {
     return isNameGroundedInCaller(first, callerTexts);
   }
 
+  /** See the createCustomer branch of runTool: the saved name, when a re-save would replace it with one never given. */
+  private savedNameToKeep(
+    conversation: Conversation,
+    callerTexts: readonly string[],
+    name: unknown,
+  ): string | null {
+    if (!conversation.customerId || conversation.customerDetailsOnFile === false) {
+      return null;
+    }
+    const given =
+      typeof name === "object" && name !== null ? (name as Record<string, unknown>)["first"] : name;
+    const asked = (typeof given === "string" ? given : "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+    const notes = buildCallNotes(callerTexts, conversation.transcript);
+    const letters = (word: string | undefined): string => (word ?? "").toLowerCase().replace(/[^a-z]/g, "");
+    const candidates = [letters(notes.statedName?.split(/\s+/)[0]), letters(notes.spelledName?.[0])].filter(Boolean);
+    const known = candidates[0] ?? "";
+    if (!asked || !known || candidates.includes(letters(asked))) {
+      return null;
+    }
+    return known.charAt(0).toUpperCase() + known.slice(1);
+  }
+
   private async runTool(
     conversation: Conversation,
     toolCall: AiToolCallRequest,
@@ -2503,6 +2525,27 @@ export class HandleTurnUseCase {
       const gateAgentTexts = currentTurnText.trim()
         ? [...priorAgentTexts, currentTurnText]
         : priorAgentTexts;
+      // 2026-12-04, Amar's 1st call: already saved as Michael, the model
+      // re-saved him as "Before" (from "call me before arriving") and the
+      // name gate told it to spell the name back, so Grace asked him to
+      // spell his name again. Once a caller is saved, a name the call notes
+      // do not hold is not a correction: the saved name stands.
+      const savedName = this.savedNameToKeep(conversation, gateCallerTexts, toolCall.arguments["name"]);
+      if (savedName) {
+        this.logger.warn("createCustomer refused: a saved caller renamed to a name never given", {
+          tenantId: conversation.tenantId,
+          conversationId: conversation.id,
+        });
+        return {
+          output: {
+            status: "already_saved",
+            note:
+              `This caller is already saved as ${savedName}. Their name has not changed: keep ` +
+              "calling them that, and never ask for their name or its spelling again. Answer what " +
+              "they just said.",
+          },
+        };
+      }
       let blocked: { error: string; detail: string } | null = saveBlockedReason({
         callerTexts: gateCallerTexts,
         agentTexts: gateAgentTexts,

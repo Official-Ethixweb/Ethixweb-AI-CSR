@@ -90,6 +90,9 @@ export class OpenAiAdapter implements AiProviderPort {
 
       for (const deltaCall of choice.delta.tool_calls ?? []) {
         const existing = pendingToolCalls.get(deltaCall.index);
+        if (!existing && deltaCall.function?.name) {
+          yield { type: "tool_call_started", name: deltaCall.function.name };
+        }
         pendingToolCalls.set(deltaCall.index, {
           id: deltaCall.id ?? existing?.id ?? "",
           name: deltaCall.function?.name ?? existing?.name ?? "",

@@ -41,6 +41,14 @@ export interface AiCompletionRequest {
 export type AiCompletionChunk =
   | { type: "text_delta"; text: string }
   | { type: "tool_call"; toolCall: AiToolCallRequest }
+  /**
+   * The model has started writing a tool call; its arguments are still to
+   * come. 2026-12-04: a save took 2.7 s on average to arrive in full, all of
+   * it silence for the caller. Knowing it has started lets the turn say
+   * "one moment" right away. Purely advisory: the call itself still arrives
+   * as `tool_call`.
+   */
+  | { type: "tool_call_started"; name: string }
   | { type: "done"; stopReason: "end_turn" | "tool_use" | "max_tokens" }
   | { type: "error"; message: string; retryable: boolean };
 

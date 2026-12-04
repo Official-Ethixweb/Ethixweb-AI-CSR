@@ -2273,6 +2273,7 @@ export class HandleTurnUseCase {
     // choices affect).
     const startedAt = Date.now();
     let firstChunkAt: number | null = null;
+    let bridged = false;
 
     const stream = this.aiProvider.streamCompletion(
       {
@@ -2296,6 +2297,22 @@ export class HandleTurnUseCase {
         if (chunk.type === "error") {
           providerErrorMessage = chunk.message;
           providerErrorRetryable = chunk.retryable;
+        }
+        // See SAVE_BRIDGE_LINE: a save is being written and nothing has been
+        // said this turn, so the caller hears "one moment" instead of silence.
+        if (
+          chunk.type === "tool_call_started" &&
+          SAVE_BRIDGE_TOOLS.has(chunk.name) &&
+          !bridged &&
+          emitCount === 0 &&
+          !text.trim() &&
+          !alreadySaidThisTurn.trim() &&
+          !guardFacts.staySilent &&
+          !guardFacts.noQuestions
+        ) {
+          bridged = true;
+          spokenText += SAVE_BRIDGE_LINE;
+          onChunk?.(SAVE_BRIDGE_LINE);
         }
         const handled = this.applyChunk(chunk, toolCalls);
         text += handled.text;
@@ -2429,6 +2446,9 @@ export class HandleTurnUseCase {
     }
     if (chunk.type === "tool_call") {
       toolCalls.push(chunk.toolCall);
+      return { text: "", stop: false };
+    }
+    if (chunk.type === "tool_call_started") {
       return { text: "", stop: false };
     }
     if (chunk.type === "error") {
@@ -3968,3 +3988,15 @@ export function callerIdNotYetOffered(
   );
   return readBack ? null : ani;
 }
+
+/**
+ * 2026-12-04, Amar: "when I tell the problem... four, five seconds to respond
+ * back." Measured on the live line the same day: a turn that saves the
+ * booking spent 2.7 s on average (5.8 s at worst) writing the save before a
+ * word was spoken, then about another second writing the reply. A person
+ * at a desk says "one moment" while they type it in; Grace now does too,
+ * the moment the save starts. Only when nothing has been said yet this
+ * turn, so it is never tacked onto a reply already under way.
+ */
+export const SAVE_BRIDGE_LINE = "Okay, one moment. ";
+const SAVE_BRIDGE_TOOLS: ReadonlySet<string> = new Set(["createCustomer", "createLead", "updateLead"]);

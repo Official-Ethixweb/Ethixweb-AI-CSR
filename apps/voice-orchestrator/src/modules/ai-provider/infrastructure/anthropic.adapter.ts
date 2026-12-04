@@ -105,6 +105,9 @@ export class AnthropicAdapter implements AiProviderPort {
           toolUseName: block.name,
           jsonBuffer: "",
         });
+        if (block.type === "tool_use" && block.name) {
+          yield { type: "tool_call_started", name: block.name };
+        }
         continue;
       }
 

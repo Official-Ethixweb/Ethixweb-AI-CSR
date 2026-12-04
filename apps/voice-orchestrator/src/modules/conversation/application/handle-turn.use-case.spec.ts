@@ -24,6 +24,7 @@ import {
   goodbyeNote,
   callsBackLaterSave,
   callerIdNotYetOffered,
+  SAVE_BRIDGE_LINE,
 } from "./handle-turn.use-case";
 
 function fakeToolDefinition(name: string): ToolDefinition {
@@ -349,6 +350,56 @@ describe("HandleTurnUseCase", () => {
       // The final return value is unaffected by streaming — still the
       // full joined result, exactly as every non-streaming caller gets.
       expect(result.responseText).toBe("Okay, got it. What's your name?");
+    });
+
+    it("Amar 12-04: a save that starts before any words says 'one moment' at once", async () => {
+      const repository = new FakeConversationRepository();
+      repository.seed(baseConversation());
+      const aiProvider = new FakeAiProvider();
+      aiProvider.responses = [
+        [
+          { type: "tool_call_started", name: "createCustomer" },
+          {
+            type: "tool_call",
+            toolCall: { id: "call-1", name: "createCustomer", arguments: { name: { first: "Akash" } } },
+          },
+          { type: "done", stopReason: "tool_use" },
+        ],
+        [
+          { type: "text_delta", text: "Could I get your street address?" },
+          { type: "done", stopReason: "end_turn" },
+        ],
+      ];
+      const { useCase } = buildUseCase({
+        aiProvider,
+        repository,
+        registeredTools: [{ name: "createCustomer", handler: { execute: jest.fn().mockResolvedValue({}) } }],
+      });
+      const chunks: string[] = [];
+      await useCase.execute(
+        baseCommand({ transcript: "yes that's right", allowedTools: ["createCustomer"] }),
+        (text) => chunks.push(text),
+      );
+      expect(chunks[0]).toBe(SAVE_BRIDGE_LINE);
+      expect(chunks.filter((chunk) => chunk === SAVE_BRIDGE_LINE)).toHaveLength(1);
+    });
+
+    it("says nothing extra when the reply already started, or for a lookup", async () => {
+      for (const first of [
+        [{ type: "text_delta", text: "Got it, thanks." }, { type: "tool_call_started", name: "createCustomer" }],
+        [{ type: "tool_call_started", name: "searchCustomer" }],
+      ] as AiCompletionChunk[][]) {
+        const repository = new FakeConversationRepository();
+        repository.seed(baseConversation());
+        const aiProvider = new FakeAiProvider();
+        aiProvider.responses = [
+          [...first, { type: "done", stopReason: "end_turn" }],
+        ];
+        const { useCase } = buildUseCase({ aiProvider, repository });
+        const chunks: string[] = [];
+        await useCase.execute(baseCommand({ transcript: "yes" }), (text) => chunks.push(text));
+        expect(chunks).not.toContain(SAVE_BRIDGE_LINE);
+      }
     });
 
     it("never fires with an empty string (an iteration whose only output was a tool call, no text)", async () => {

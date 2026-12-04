@@ -60,6 +60,7 @@ describe("OpenAiAdapter", () => {
     const chunks = await collect(adapter.streamCompletion(baseRequest()));
 
     expect(chunks).toEqual([
+      { type: "tool_call_started", name: "searchCustomer" },
       {
         type: "tool_call",
         toolCall: { id: "call_1", name: "searchCustomer", arguments: { phone: "+15551234567" } },

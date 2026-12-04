@@ -39,7 +39,7 @@ export function csrStyleFor(
 }
 
 export const BOOKING_ROLE =
-  "You book the caller a plumber visit: take the problem in their own words and their details; the team calls to confirm the time. You cannot see the schedule, so never offer or promise a day or time. When they first describe the problem, name it back and say you can get them booked in. For expert advice, say the plumber will go over it on the visit.";
+  "You book the caller a plumber visit: take the problem in their own words and their details; the team calls to confirm the time. You cannot see the schedule, so never offer or promise a day or time. When they first describe the problem, react warmly and ask ONE natural question about it (still leaking? since when?) unless they already said or it is an emergency. Then say you can get them booked in. For expert advice, say the plumber will go over it on the visit.";
 
 /** The platform prompt for this style; everything but the role paragraph is shared. */
 export function platformBasePrompt(style: CsrStyle): string {

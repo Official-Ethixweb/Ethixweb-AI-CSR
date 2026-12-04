@@ -642,17 +642,22 @@ function withTheRealNumber(sentence: string, knownPhones: readonly string[]): st
       fix(run, (r) =>
         r
           .toLowerCase()
-          .split(/[^a-z]+/)
+          .split(/[^a-z0-9]+/)
           .filter(Boolean)
-          .map((word) => SPOKEN_DIGIT[word] ?? "")
+          .map((word) => (/^\d$/.test(word) ? word : (SPOKEN_DIGIT[word] ?? "")))
           .join(""),
       ),
     );
 }
 
-/** A number said in words, "two-zero-six-five-five-five...". */
+/**
+ * A number said in words, "two-zero-six-five-five-five...", or half and half.
+ * 2026-12-04, Amar's 3rd call: "2-oh-6-5- five- five- five- zero- one- six-
+ * eight" matched neither this (words only) nor PHONE_RUN (digits only), so
+ * eleven digits went out as they were. A digit counts as a word here.
+ */
 const SPOKEN_PHONE_RUN =
-  /\b(?:(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[\s,-]+){7,11}(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b/gi;
+  /\b(?:(?:\d|zero|oh|one|two|three|four|five|six|seven|eight|nine)[\s,-]+){7,11}(?:\d|zero|oh|one|two|three|four|five|six|seven|eight|nine)\b/gi;
 const SPOKEN_DIGIT: Record<string, string> = {
   zero: "0",
   oh: "0",

@@ -531,6 +531,23 @@ describe("the callback number is read back exactly", () => {
     expect(said).not.toContain("two-zero-six");
   });
 
+  // 2026-12-04, Amar's 3rd call: gpt-4o-mini mixed digits and words, which
+  // neither run pattern knew, so an 11-digit number was read to him.
+  it("fixes a number read back half in digits, half in words (client1204 call 3)", () => {
+    const callerGave = () =>
+      new OutputGuard([], false, "", null, null, false, [], ["2064523433", "2065550168"]);
+    const eleven = callerGave().apply(
+      "Is 2-oh-6-5- five- five- five- zero- one- six- eight the right number?",
+    );
+    expect(eleven).toContain("2-oh-6-5-5-5-oh-1-6-8");
+    expect(eleven).not.toMatch(/five/);
+    const messy = callerGave().apply(
+      "David. Just to confirm, is 2-oh-6-5- five- five- zero- one- six- eight your best number?",
+    );
+    expect(messy).toContain("2-oh-6-5-5-5-oh-1-6-8");
+    expect(messy).not.toMatch(/five/);
+  });
+
   // 2026-10-30, Prateek's call: "with the callback number 2-oh-2-oh-6-7-7-1-4-8-2-2".
   it("drops two extra digits, in digits or in words", () => {
     const callerGave = () =>

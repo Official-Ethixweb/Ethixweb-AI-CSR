@@ -28,6 +28,7 @@ import {
   businessWithNoCustomerReason,
   hasWorkReason,
   asksForSomeone,
+  mightWantAPerson,
   TRANSFER_AFTER_SCREEN_NOTE,
   TRANSFER_NOW_NOTE,
   answerEarnsTransfer,
@@ -1361,10 +1362,20 @@ export class HandleTurnUseCase {
     const saveNotReady = hasUsableCustomer(conversation)
       ? null
       : saveCannotSucceedYet(callerTextsSoFar, agentTextsSoFar);
+    // 2026-12-04, Amar's 2nd call: he confirmed his address ("yeah that's
+    // correct") and the model called transferToHuman with reason
+    // "caller_requested", putting the call through to the business line.
+    // He never asked for anyone. The tool is now only offered once the
+    // caller has asked for a person, or in a real emergency.
+    const personAskedFor =
+      inDanger ||
+      gasLeak ||
+      isHardEmergency([...callerTextsSoFar, command.transcript]) ||
+      [...callerTextsSoFar, command.transcript].some((text) => mightWantAPerson(text));
     const toolsThisTurn = tools.filter(
       (tool) =>
         !(emergencyPreChecked && tool.name === "escalateEmergency") &&
-        !((soliciting || screenBeforeTransfer) && tool.name === "transferToHuman") &&
+        !((soliciting || screenBeforeTransfer || !personAskedFor) && tool.name === "transferToHuman") &&
         !(saveNotReady && (tool.name === "createCustomer" || tool.name === "createLead")),
     );
 
@@ -1555,6 +1566,7 @@ export class HandleTurnUseCase {
         command.allowedTools.includes("transferToHuman") &&
         !soliciting &&
         !screenBeforeTransfer &&
+        personAskedFor &&
         looksLikeUnbackedTransferPromise(turn.text) &&
         !toolCalls.some((call) => call.name === "transferToHuman")
       ) {
@@ -1628,6 +1640,17 @@ export class HandleTurnUseCase {
             content: JSON.stringify({
               status: "not_transferred",
               note: "Ask what they need help with first. Do not transfer on this turn.",
+            }),
+          });
+          continue;
+        }
+        if (toolCall.name === "transferToHuman" && !personAskedFor && !soliciting) {
+          pushMessage({
+            role: "tool",
+            toolCallId: toolCall.id,
+            content: JSON.stringify({
+              status: "not_transferred",
+              note: "The caller did not ask for a person. Do not transfer. Carry on helping them.",
             }),
           });
           continue;

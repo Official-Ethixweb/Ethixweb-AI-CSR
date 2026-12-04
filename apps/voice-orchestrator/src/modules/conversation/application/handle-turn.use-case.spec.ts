@@ -2168,6 +2168,50 @@ describe("HandleTurnUseCase", () => {
     expect(sent).toContain("Call transferToHuman in THIS reply");
   });
 
+  // 2026-12-04, Amar's 2nd call: "yeah that's correct" to an address
+  // readback, and the model called transferToHuman ("caller_requested").
+  it("never transfers a caller who did not ask for a person (client1204 call 2)", async () => {
+    const repository = new FakeConversationRepository();
+    repository.seed(
+      baseConversation({
+        transcript: [
+          { speaker: "caller", text: "my water heater stopped giving hot water this morning", turnIndex: 0, offsetMs: 0, confidence: null, at: "2026-12-04T05:42:00Z" },
+          { speaker: "agent", text: "Can I get your name?", turnIndex: 1, offsetMs: 0, confidence: null, at: "2026-12-04T05:42:00Z" },
+          { speaker: "caller", text: "it's robert miller", turnIndex: 2, offsetMs: 0, confidence: null, at: "2026-12-04T05:42:00Z" },
+        ],
+      }),
+    );
+    const aiProvider = new FakeAiProvider();
+    aiProvider.responses = [
+      [
+        {
+          type: "tool_call",
+          toolCall: { id: "call-1", name: "transferToHuman", arguments: { reason: "caller_requested", summary: "x" } },
+        },
+        { type: "done", stopReason: "tool_use" },
+      ],
+      [
+        { type: "text_delta", text: "You're all set; the team will call you to set up a time." },
+        { type: "done", stopReason: "end_turn" },
+      ],
+    ];
+    const transferHandler = { execute: jest.fn().mockResolvedValue({ transferDestination: "+15559876543" }) };
+    const { useCase } = buildUseCase({
+      aiProvider,
+      repository,
+      registeredTools: [{ name: "transferToHuman", handler: transferHandler }],
+    });
+
+    const result = await useCase.execute(
+      baseCommand({ transcript: "yeah that's correct", allowedTools: ["transferToHuman"] }),
+    );
+
+    expect(transferHandler.execute).not.toHaveBeenCalled();
+    expect(result.humanTransfer).toBeUndefined();
+    const offered = aiProvider.requests[0]?.tools?.map((tool: { name: string }) => tool.name) ?? [];
+    expect(offered).not.toContain("transferToHuman");
+  });
+
   it("surfaces humanTransfer on the result when transferToHuman succeeds", async () => {
     const repository = new FakeConversationRepository();
     repository.seed(baseConversation());

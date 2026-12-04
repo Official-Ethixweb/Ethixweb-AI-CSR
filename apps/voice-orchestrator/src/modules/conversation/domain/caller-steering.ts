@@ -259,6 +259,20 @@ export function asksForSomeone(text: string): boolean {
   return asksForAPerson(text) || ASKS_FOR_SOMEONE.test(text);
 }
 
+/**
+ * 2026-12-04, Amar's 2nd call: transferToHuman was called on "yeah that's
+ * correct". The tool is only offered once the caller has said something
+ * that could be a request for a person. Deliberately wide (a garbled "can
+ * you connect to the, it's very important" still counts): it only decides
+ * whether the model may transfer at all, never that it must.
+ */
+const MIGHT_WANT_A_PERSON =
+  /\bconnect\b|\btransfer\b|\bput (?:me|us) through\b|\b(?:human|real person|manager|owner|supervisor|operator|representative|boss|dispatcher|office)\b/i;
+
+export function mightWantAPerson(text: string): boolean {
+  return asksForSomeone(text) || MIGHT_WANT_A_PERSON.test(text);
+}
+
 /** True when Grace has already turned this caller down as a sales call. */
 export function declinedAsSales(agentTexts: readonly string[]): boolean {
   return agentTexts.some((text) => SALES_DECLINE.test(text));

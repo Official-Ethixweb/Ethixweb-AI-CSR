@@ -1391,7 +1391,11 @@ export class HandleTurnUseCase {
         !((soliciting || screenBeforeTransfer || !personAskedFor) && tool.name === "transferToHuman") &&
         !(saveNotReady && (tool.name === "createCustomer" || tool.name === "createLead")) &&
         !(numberNotReadBack && tool.name === "createCustomer") &&
-        !(numberNotReadBack && !hasUsableCustomer(conversation) && tool.name === "createLead"),
+        !(numberNotReadBack && !hasUsableCustomer(conversation) && tool.name === "createLead") &&
+        // 2026-12-04, Amar's 2nd call: updateLead with an invented lead id
+        // before any lead existed (404), then two more passes: 5 seconds.
+        // There is nothing to update until this call has saved a lead.
+        !(!conversation.leadId && tool.name === "updateLead"),
     );
 
     // See IN_DANGER. Not left to the model: 2026-10-25, live test, it said

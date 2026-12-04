@@ -2168,6 +2168,31 @@ describe("HandleTurnUseCase", () => {
     expect(sent).toContain("Call transferToHuman in THIS reply");
   });
 
+  // 2026-12-04, Amar's 2nd call: updateLead with an invented id before any lead existed.
+  it("offers updateLead only once this call has a lead (client1204 call 2)", async () => {
+    const offeredWith = async (leadId: string | null): Promise<string[]> => {
+      const repository = new FakeConversationRepository();
+      repository.seed(baseConversation({ leadId }));
+      const aiProvider = new FakeAiProvider();
+      aiProvider.responses = [
+        [
+          { type: "text_delta", text: "Got it." },
+          { type: "done", stopReason: "end_turn" },
+        ],
+      ];
+      const handler = { execute: jest.fn().mockResolvedValue({ status: "updated" }) };
+      const { useCase } = buildUseCase({
+        aiProvider,
+        repository,
+        registeredTools: [{ name: "updateLead", handler }],
+      });
+      await useCase.execute(baseCommand({ transcript: "yeah that's correct", allowedTools: ["updateLead"] }));
+      return aiProvider.requests[0]?.tools?.map((tool: { name: string }) => tool.name) ?? [];
+    };
+    expect(await offeredWith(null)).not.toContain("updateLead");
+    expect(await offeredWith("lead-1")).toContain("updateLead");
+  });
+
   // 2026-12-04, Amar's 3rd call: createCustomer before the new number was
   // read back, refused, retried: a 5-second reply.
   it("does not offer createCustomer until a number the caller gave is read back (client1204 call 3)", async () => {

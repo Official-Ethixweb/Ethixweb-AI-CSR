@@ -1183,6 +1183,9 @@ export class HandleTurnUseCase {
         isTrailingOff && !inDanger && !gasLeak && !missedCallback && !doubtsTheCallback && !paysTwice,
       // See output-guard.ts callsBackLater. Over the whole call, not just
       // the latest words: the address ask came back two turns later too.
+      // See output-guard.ts callerIdToOffer: offered only until it has been
+      // read back once, and never over a number the caller said.
+      callerIdToOffer: callerIdNotYetOffered(conversation.callerAni, notes.phone, agentTextsSoFar),
       callsBackLater:
         !notes.street &&
         [...callerTextsSoFar, command.transcript].some((text) => callerWillCallBack(text)),
@@ -2195,6 +2198,7 @@ export class HandleTurnUseCase {
       couponAllowed?: boolean;
       staySilent?: boolean;
       callsBackLater?: boolean;
+      callerIdToOffer?: string | null;
     },
     onChunk?: (text: string) => void,
     /** What earlier passes of this same turn already said, so a later pass cannot say it again. */
@@ -2240,6 +2244,7 @@ export class HandleTurnUseCase {
       guardFacts.callerJustAsked ?? false,
       guardFacts.couponAllowed ?? true,
       guardFacts.callsBackLater ?? false,
+      guardFacts.callerIdToOffer ?? null,
     );
     const emit = (segment: string): void => {
       if (guardFacts.staySilent) {
@@ -3941,4 +3946,25 @@ function annotateLowConfidenceTranscript(
     "[speech-to-text confidence was low for this — some words, especially " +
     `names, may be misheard] ${transcript}`
   );
+}
+
+/**
+ * The number the caller is calling from, while Grace has not read it back
+ * and they have not said a number of their own. See output-guard.ts
+ * callerIdToOffer (2026-12-04, Akash: "what's the purpose of asking that
+ * number again?").
+ */
+export function callerIdNotYetOffered(
+  callerAni: string | null | undefined,
+  spokenPhone: string | null | undefined,
+  agentTexts: readonly string[],
+): string | null {
+  const ani = (callerAni ?? "").replace(/\D/g, "").slice(-10);
+  if (ani.length !== 10 || spokenPhone) {
+    return null;
+  }
+  const readBack = agentTexts.some((text) =>
+    collapseSpokenDigits(text).replace(/[^0-9]/g, "").includes(ani),
+  );
+  return readBack ? null : ani;
 }

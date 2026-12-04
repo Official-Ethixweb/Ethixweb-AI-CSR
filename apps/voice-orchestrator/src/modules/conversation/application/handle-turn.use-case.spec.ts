@@ -23,6 +23,7 @@ import {
   resaveForNewName,
   goodbyeNote,
   callsBackLaterSave,
+  callerIdNotYetOffered,
 } from "./handle-turn.use-case";
 
 function fakeToolDefinition(name: string): ToolDefinition {
@@ -6500,5 +6501,18 @@ describe("callsBackLaterSave (2026-12-01: an older caller who will call back)", 
         tools,
       ),
     ).toEqual([]);
+  });
+});
+
+describe("callerIdNotYetOffered (2026-12-04, Akash)", () => {
+  it("offers caller ID until Grace has read it back", () => {
+    expect(callerIdNotYetOffered("+17207832385", null, ["What's going on?"])).toBe("7207832385");
+    expect(
+      callerIdNotYetOffered("+17207832385", null, ["And is 7-2-oh-7-8-3-2-3-8-5 the best number to reach you?"]),
+    ).toBeNull();
+  });
+  it("never over a number the caller said, or with no caller ID", () => {
+    expect(callerIdNotYetOffered("+17207832385", "2065550168", [])).toBeNull();
+    expect(callerIdNotYetOffered(null, null, [])).toBeNull();
   });
 });

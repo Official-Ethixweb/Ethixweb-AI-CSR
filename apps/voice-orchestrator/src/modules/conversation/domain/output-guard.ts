@@ -565,6 +565,7 @@ export type GuardAction =
   | "wrong_name"
   | "wrong_spelling"
   | "wrong_phone_readback"
+  | "caller_id_offered"
   | "wrong_zip_readback"
   | "second_question"
   | "after_confirmation"
@@ -587,6 +588,9 @@ export type GuardAction =
  */
 // 2026-10-27 tester call: "+7207832385" was read out as "plus 7-2-oh-...". A
 // "+" or "plus" without the 1 goes with the number too.
+/** A question asking the caller for a number: see OutputGuard's callerIdToOffer. */
+const CALLER_ID_ASK =
+  /\b(?:can|could|may) (?:i|we) (?:have|get|grab|take)\b[^?]*\bnumber\b|\bwhat(?:'?s| is| would be)\b[^?]*\b(?:phone|callback|call-back|call back|contact|best|good|cell|mobile) number\b|\b(?:can|could|would) you (?:give|provide|share|tell)\b[^?]*\bnumber\b|\b(?:phone|callback|call-back|contact) number\b[^?]*\b(?:please|to reach you)\b/i;
 const PHONE_RUN = /(?:(?:\+|\bplus\s+)\s?(?:1[\s.-]*)?)?(?:\d[\s.()-]{0,2}){6,11}\d/gi;
 const PHONE_READBACK_MAX_EDITS = 2;
 
@@ -1035,6 +1039,15 @@ export class OutputGuard {
      * already has it. An older caller hears that as not being listened to.
      */
     private readonly callsBackLater = false,
+    /**
+     * The number the caller is calling from, 10 digits, while it has not
+     * been read back yet and they have not said another one. 2026-12-04,
+     * Akash: "when a person is calling from that number... what's the
+     * purpose of asking that number again?" Grace had asked "Can I have
+     * your callback number, please?" A question asking for the number
+     * becomes the readback of this one; see CALLER_ID_ASK.
+     */
+    private readonly callerIdToOffer: string | null = null,
   ) {
     this.spokeAlready = alreadySpokeThisTurn;
     /**
@@ -1347,6 +1360,17 @@ export class OutputGuard {
       if (this.callsBackLater && isQuestion(sentence) && DETAIL_ASK.test(sentence)) {
         this.actions.push("detail_ask_after_call_back");
         continue;
+      }
+      if (
+        this.callerIdToOffer &&
+        isQuestion(sentence) &&
+        CALLER_ID_ASK.test(sentence) &&
+        !/\d/.test(sentence) &&
+        sentence.search(SPOKEN_PHONE_RUN) < 0
+      ) {
+        this.actions.push("caller_id_offered");
+        sentence = `And is ${spellDigits(this.callerIdToOffer)} the best number to reach you?`;
+        slow = true;
       }
       if (this.prefersText && TEAM_WILL_CALL.test(sentence)) {
         this.actions.push("call_promised_to_texter");

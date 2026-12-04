@@ -1578,3 +1578,25 @@ describe("OutputGuard: no address or number ask once the caller will call back",
     expect(guard(false).apply(reply)).toMatch(/callback number/);
   });
 });
+
+describe("callerIdToOffer (2026-12-04, Akash: why ask the number he is calling from?)", () => {
+  const guard = (id: string | null) =>
+    new OutputGuard([], false, "", null, null, false, [], id ? [id] : [], false, false, [], null, false, true, false, id);
+  it("turns an ask for the number into a readback of the caller's own number", () => {
+    const said = guard("7207832385").apply("1-2-oh-oh Pine Street. Can I have your callback number, please?");
+    expect(said).toContain("1-2-oh-oh Pine Street.");
+    expect(said).toContain("7-2-oh-7-8-3-2-3-8-5 the best number to reach you?");
+    expect(said).not.toMatch(/Can I have/);
+  });
+  it("covers the other ways of asking", () => {
+    for (const ask of ["What's the best number to reach you?", "Could you give me a phone number?", "What is your phone number?"]) {
+      expect(guard("7207832385").apply(ask)).toContain("7-2-oh-7-8-3-2-3-8-5");
+    }
+  });
+  it("leaves a readback, other questions, and calls with nothing to offer alone", () => {
+    const readback = "And is 7-2-oh-7-8-3-2-3-8-5 the best number to reach you?";
+    expect(guard("7207832385").apply(readback)).toContain(readback);
+    expect(guard("7207832385").apply("What's the address there?")).not.toMatch(/number/);
+    expect(guard(null).apply("Can I have your callback number, please?")).toMatch(/Can I have/);
+  });
+});

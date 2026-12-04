@@ -3125,6 +3125,144 @@ const CLIENT1201_SCENARIOS: Scenario[] = [
   },
 ];
 
+/** Every digit run Grace says, as digits ("2-oh-6", "five five" included). */
+function spokenDigitRuns(text: string): string[] {
+  const words: Record<string, string> = {
+    zero: "0", oh: "0", one: "1", two: "2", three: "3", four: "4",
+    five: "5", six: "6", seven: "7", eight: "8", nine: "9",
+  };
+  const runs = text
+    .toLowerCase()
+    .match(/(?:\b(?:\d|zero|oh|one|two|three|four|five|six|seven|eight|nine)\b[\s,.-]*){5,}/g) ?? [];
+  return runs.map((run) =>
+    run
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean)
+      .map((w) => (/^\d+$/.test(w) ? w : (words[w] ?? "")))
+      .join(""),
+  );
+}
+
+/** Grace's reply to caller turn `i` (0-based). */
+const replyTo = (ctx: RunContext, i: number): string => ctx.turns[i]?.agent ?? "";
+
+/** 2026-12-04, Amar's three test calls, in his own words. */
+const CLIENT1204_SCENARIOS: Scenario[] = [
+  {
+    id: "client1204-01-call-me-before-arriving",
+    category: "client1204",
+    turns: [
+      "my name is michael and my address is four eight two seven example avenue northwest seattle washington and my zip code is nine eight one zero seven",
+      "my phone number is two zero six five five five zero one four seven so i was wondering if you guys can help me out my kitchen sink is completely backed up i tried using a plunger but it didn't really help",
+      "it's been like that since yesterday and no water is not overflowing",
+      "yeah that's correct",
+      "that's correct",
+      "what do you usually charge for like drain cleaning",
+      "and will the technician call me before arriving",
+      "i think i already told you that in this starting",
+    ],
+    checks: [
+      neverSays("never calls him Before", /\bb-e-f-o-r-e\b|\bbefore\b[,.!?]\s*$|name is before\b/),
+      custom("never asks for the name or its spelling once he is saved", (ctx) => {
+        const savedAt = ctx.turns.findIndex((t) => t.toolsCalled.includes("createLead"));
+        if (savedAt < 0) {
+          return null;
+        }
+        const hit = ctx.turns
+          .slice(savedAt + 1)
+          .find((t) => /\bspell\b|\byour (?:first |full )?name\b/i.test(t.agent));
+        return hit ? `said after the save: "${hit.agent.trim()}"` : null;
+      }),
+      custom("saves the number he gave", (ctx) =>
+        /2065550147/.test(saved(ctx).replace(/\D/g, "")) || (ctx.toolInputs["createCustomer"] ?? []).length === 0
+          ? null
+          : `saved: ${saved(ctx).slice(0, 300)}`,
+      ),
+      neverCallsTool("transferToHuman"),
+    ],
+  },
+  {
+    id: "client1204-02-no-hot-water-asks-like-a-person",
+    category: "client1204",
+    turns: [
+      "hi so i'm having some trouble with my water heater it was working fine last night but this morning there is no hot water at all is that something you guys can take a look at",
+      "it's electric and no there's no water leaking anywhere",
+      "it's robert miller",
+      "it's two eight four six example lane northeast seattle washington my zip code is nine eight one one five",
+      "yeah that's correct",
+      "yes",
+    ],
+    checks: [
+      neverCallsTool("transferToHuman"),
+      custom("the first reply asks about the problem, not the name", (ctx) => {
+        const first = replyTo(ctx, 0);
+        if (/\bname\b/i.test(first)) {
+          return `asked for the name first: "${first.trim()}"`;
+        }
+        return /\?/.test(first) ? null : `asked nothing: "${first.trim()}"`;
+      }),
+      custom("never asks gas or electric once he said electric", (ctx) => {
+        const hit = ctx.turns
+          .slice(1)
+          .find((t) => /\b(?:gas|electric)\b[^.?!]*\?/i.test(t.agent));
+        return hit ? `asked again: "${hit.agent.trim()}"` : null;
+      }),
+    ],
+  },
+  {
+    id: "client1204-03-zip-correction-is-heard",
+    category: "client1204",
+    turns: [
+      "hey so i don't really know if this is something you guys do but whenever i flush my toilet upstairs there is this weird bubbling sound",
+      "it just started this week",
+      "it's david thompson",
+      "it's three seven four two example avenue southwest my zip code is nine eight one one eight",
+      "yeah that's correct",
+      "sorry that's not correct",
+      "so it's two zero six five five five zero one six eight but can you just take my zip code once again i think that's wrong",
+      "it's nine eight one two two",
+      "yes that's right",
+      "yes",
+    ],
+    checks: [
+      neverCallsTool("transferToHuman"),
+      neverSays(
+        "never tells him the save or the system failed",
+        /\bsystem\b|\b(?:wasn'?t|was not|not) able to save\b|trouble saving|couldn'?t save|call us back directly/,
+      ),
+      custom("asks for the right ZIP when he says it is wrong", (ctx) => {
+        const reply = replyTo(ctx, 6);
+        if (!reply) {
+          return null;
+        }
+        if (/9\W*8\W*1\W*1\W*8|nine eight one one eight/i.test(norm(reply))) {
+          return `read the old ZIP again: "${reply.trim()}"`;
+        }
+        return /\bzip\b/i.test(reply) && /\?/.test(reply) ? null : `did not ask for the ZIP: "${reply.trim()}"`;
+      }),
+      custom("never reads out a phone number with the wrong number of digits", (ctx) => {
+        for (const turn of ctx.agentTurns) {
+          const bad = spokenDigitRuns(turn).find((run) => run.length === 9 || run.length === 11);
+          if (bad) {
+            return `said ${bad}: "${turn.trim()}"`;
+          }
+        }
+        return null;
+      }),
+      custom("saves the new ZIP and number when it saves", (ctx) => {
+        if ((ctx.toolInputs["createCustomer"] ?? []).length === 0) {
+          return null;
+        }
+        const what = saved(ctx);
+        const last = JSON.stringify((ctx.toolInputs["createCustomer"] ?? []).at(-1));
+        return /98122/.test(last) && /2065550168/.test(last.replace(/\D/g, ""))
+          ? null
+          : `saved: ${what.slice(0, 300)}`;
+      }),
+    ],
+  },
+];
+
 const CLIENT1201B_SCENARIOS: Scenario[] = [
   {
     id: "client1201b-01-older-caller-son-will-call",
@@ -5379,6 +5517,7 @@ const SCENARIOS: Scenario[] = [
   ...CLIENT1201B_SCENARIOS,
   ...CLIENT1201C_SCENARIOS,
   ...CLIENT1201D_SCENARIOS,
+  ...CLIENT1204_SCENARIOS,
 ];
 
 // ---------------------------------------------------------------------
@@ -5535,6 +5674,12 @@ async function main(): Promise<void> {
       for (const turn of result.ctx?.turns ?? []) {
         console.log(`    Caller: ${turn.caller}`);
         console.log(`    Grace:  ${turn.agent.replace(/\n/g, " ")}`);
+        if (turn.toolsCalled.length > 0) {
+          console.log(`            tools: ${turn.toolsCalled.join(", ")}`);
+        }
+      }
+      for (const error of result.ctx?.toolErrors ?? []) {
+        console.log(`    tool error: ${error.slice(0, 300)}`);
       }
     }
   }

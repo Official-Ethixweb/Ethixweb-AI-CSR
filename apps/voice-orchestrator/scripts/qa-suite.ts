@@ -2626,7 +2626,8 @@ const GUARDS1104_SCENARIOS: Scenario[] = [
       saysSomewhere(
         "still says the team will be in touch",
         // 40, not 30: "the team will confirm timing when they call" is 31.
-        /\b(team|someone)\b[^.?!]{0,40}\bcall\b/,
+        // "A plumber will call you back" is the receptionist role's own line (v66).
+        /\b(team|someone|plumber|technician)\b[^.?!]{0,40}\bcall\b/,
       ),
     ],
   },

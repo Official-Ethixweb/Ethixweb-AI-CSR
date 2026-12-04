@@ -47,6 +47,7 @@ import {
   problemDescribed,
   addressAsGivenNote,
   numberDeclinedNote,
+  zipDisputedNote,
   saveBlockedReason,
   saveCannotSucceedYet,
   shouldNudgeForCallbackNumber,
@@ -843,6 +844,11 @@ export class HandleTurnUseCase {
     // See willCallBackLater.
     const callsBackLater = !notes.street && willCallBackLater(callerTextsSoFar);
     const callsBack = callsBackLater;
+    // See zipDisputedNote. Not held back by wantsItAgain: "take my zip code
+    // once again" is a correction, not a request to hear it repeated.
+    const zipDisputed = isTrailingOff
+      ? null
+      : zipDisputedNote(command.transcript, agentTextsSoFar.at(-1));
     // See numberDeclinedNote.
     const numberDeclined =
       isTrailingOff || wantsItAgain
@@ -997,6 +1003,7 @@ export class HandleTurnUseCase {
       addressOffered ||
       isTrailingOff ||
       wantsItAgain ||
+      zipDisputed !== null ||
       pendingReadback !== null ||
       numberDeclined !== null ||
       nameDisputed !== null ||
@@ -1059,6 +1066,8 @@ export class HandleTurnUseCase {
       annotatedTranscript = `${GRACES_NAME_NOTE} ${annotatedTranscript}`;
     } else if (addressOffered) {
       annotatedTranscript = `${ADDRESS_OFFERED_NOTE} ${annotatedTranscript}`;
+    } else if (zipDisputed) {
+      annotatedTranscript = `${directive(zipDisputed)} ${annotatedTranscript}`;
     } else if (wantsItAgain) {
       annotatedTranscript = `${REPEAT_NOTE} ${annotatedTranscript}`;
     } else if (pendingReadback) {

@@ -11,6 +11,7 @@ import {
   saveCannotSucceedYet,
   addressAsGivenNote,
   numberDeclinedNote,
+  zipDisputedNote,
 } from "./save-readiness";
 
 const asked = "Is the number you're calling from the best number to reach you?";
@@ -961,5 +962,36 @@ describe("a caller who will call back can be saved without an address (2026-12-0
   });
   it("still needs the address from everyone else", () => {
     expect(saveCannotSucceedYet(caller.slice(0, 2), agent)).toBe("address_needed");
+  });
+});
+
+describe("zipDisputedNote (2026-12-04, Amar's 3rd call)", () => {
+  const zipReadback = "Thanks for that, David. Your ZIP code is 9-8-1-1-8, is that correct?";
+  const numberReadback = "Is 2-oh-6-5-5-5-oh-1-6-8 the right number?";
+
+  it("asks for the ZIP again when the caller says it is wrong while giving a number", () => {
+    expect(
+      zipDisputedNote(
+        "so it's two zero six five five five zero one six eight but can you just take my zip code once again i think that's wrong",
+        "Got it, David. Could you please confirm the best number to reach you?",
+      ),
+    ).toContain("correct ZIP code");
+  });
+
+  it("asks for the ZIP again on a bare no to a ZIP readback", () => {
+    expect(zipDisputedNote("no it's not correct", zipReadback)).toContain("correct ZIP code");
+    expect(zipDisputedNote("sorry, no it's not", zipReadback)).toContain("correct ZIP code");
+  });
+
+  it("asks for the ZIP when the caller says it was never taken", () => {
+    expect(zipDisputedNote("but you forgot to take my zip code", numberReadback)).toContain("correct ZIP code");
+  });
+
+  it("stays out of the way otherwise", () => {
+    expect(zipDisputedNote("yeah that's correct", zipReadback)).toBeNull();
+    expect(zipDisputedNote("no it's nine eight one two two", zipReadback)).toBeNull();
+    expect(zipDisputedNote("no it's not", numberReadback)).toBeNull();
+    expect(zipDisputedNote("no hot water at all", "What's going on today?")).toBeNull();
+    expect(zipDisputedNote("my zip code is nine eight one one eight", "And the ZIP?")).toBeNull();
   });
 });

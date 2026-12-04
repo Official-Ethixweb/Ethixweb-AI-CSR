@@ -867,3 +867,53 @@ export function numberDeclinedNote(
     "number again.]"
   );
 }
+
+/** The caller saying the ZIP Grace has is wrong, or that she never took it. */
+const ZIP_WRONG =
+  /\bzip\b[^.?!]{0,40}\b(?:wrong|not (?:right|correct)|incorrect|again|forgot|missed|didn'?t (?:take|get))\b|\b(?:wrong|incorrect|forgot (?:to take |to get |about )?(?:my |the )?|missed (?:my |the )?|take (?:my |the )?|get (?:my |the )?)zip\b/i;
+/** A bare "no" (or "sorry, no it's not") to a readback. */
+const SAYS_NO =
+  /^(?:(?:sorry|um+|uh+|well|oh)[,\s]+)*(?:no|nope|nah|that'?s not (?:right|correct|it)|it'?s not (?:right|correct)|not correct|not right|wrong|incorrect)\b/i;
+
+/**
+ * 2026-12-04, Amar's 3rd call: "can you just take my zip code once again i
+ * think that's wrong". Grace read the same ZIP back; he said "no it's not
+ * correct" and she asked about his phone number; "you forgot to take my zip
+ * code" got the phone number again. A ZIP the caller says is wrong is asked
+ * for again, and nothing else happens until it is.
+ */
+export function zipDisputedNote(
+  latestCallerText: string,
+  lastAgentText: string | undefined,
+): string | null {
+  const latest = latestCallerText.trim();
+  // A new five-digit ZIP in the same breath is a correction already made.
+  if (/\b\d{5}\b/.test(collapseZipWords(latest))) {
+    return null;
+  }
+  const lastAsked = lastAgentText ?? "";
+  const negatedZipReadback =
+    ZIP_ASKED.test(lastAsked) &&
+    /\?\s*$/.test(lastAsked.trim()) &&
+    !/\b(?:number|reach you|call you)\b/i.test(lastAsked) &&
+    SAYS_NO.test(latest) &&
+    latest.split(/\s+/).length <= 8;
+  if (!ZIP_WRONG.test(latest) && !negatedZipReadback) {
+    return null;
+  }
+  return (
+    "[The caller says the ZIP code you have is wrong, or that you never took it. Do not read the " +
+    "old ZIP again. Your whole reply: if they just gave you a phone number, thank them for it in " +
+    "a few words; say sorry, then ask what the correct ZIP code is. Ask nothing else.]"
+  );
+}
+
+function collapseZipWords(text: string): string {
+  const digit: Record<string, string> = {
+    zero: "0", oh: "0", one: "1", two: "2", three: "3", four: "4",
+    five: "5", six: "6", seven: "7", eight: "8", nine: "9",
+  };
+  return text
+    .toLowerCase()
+    .replace(/\b(zero|oh|one|two|three|four|five|six|seven|eight|nine)\b[\s,-]*/g, (_, w: string) => digit[w]!);
+}

@@ -343,6 +343,18 @@ const STREET_DIRECTIONS = new Set([
 ]);
 
 /**
+ * "1-8-oh-oh" (how Grace reads a house number aloud) as "1800". Anything
+ * that is not a spoken house number comes back unchanged.
+ */
+export function withDigitHouseNumber(token: string): string {
+  if (/^\d+$/.test(token) || !/^[a-z0-9]+(?:-[a-z0-9]+)+$/i.test(token)) {
+    return token;
+  }
+  const collapsed = collapseSpokenDigits(token);
+  return /^\d{1,6}$/.test(collapsed) ? collapsed : token;
+}
+
+/**
  * One reply of Grace's that reads the street back: the house number, and
  * with it the street's name or the ZIP.
  *
@@ -353,7 +365,12 @@ const STREET_DIRECTIONS = new Set([
  */
 export function readsBackStreet(text: string, street: string, zip: string | null): boolean {
   const tokens = street.toLowerCase().split(/\s+/).filter(Boolean);
-  const house = tokens[0]?.match(/^\d{1,6}$/)?.[0];
+  // 2026-12-04, Akash's booking call: the model saved the street as it
+  // reads it aloud, "1-8-oh-oh Pine Street". That house number was never
+  // digits, so no readback counted, every save was refused as "not read
+  // back", and Grace read the address to the caller four times after he
+  // had said yes. The spoken form is the same house number.
+  const house = withDigitHouseNumber(tokens[0] ?? "").match(/^\d{1,6}$/)?.[0];
   if (!house) {
     return false;
   }

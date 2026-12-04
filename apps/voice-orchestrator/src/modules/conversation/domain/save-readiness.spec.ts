@@ -6,6 +6,7 @@ import {
   shouldNudgeForCallbackNumber,
   spokenPhoneDigits,
   readsBackStreet,
+  withDigitHouseNumber,
   zipMissingNote,
   NUMBER_ASKED,
   saveCannotSucceedYet,
@@ -679,6 +680,23 @@ describe("the closing confirmation holds whatever order Grace takes it in", () =
         "98103",
       ),
     ).toBe(true);
+  });
+
+  it("Akash 12-04: a street saved as Grace reads it (1-8-oh-oh) counts as read back", () => {
+    const readback = "I still have the address as 1-8-oh-oh Pine Street, Seattle, WA 98101. Is that correct?";
+    expect(readsBackStreet(readback, "1-8-oh-oh Pine Street", "98101")).toBe(true);
+    expect(readsBackStreet(readback, "1-2-oh-oh Pine Street", "98101")).toBe(false);
+    expect(withDigitHouseNumber("1-2-oh-oh")).toBe("1200");
+    expect(withDigitHouseNumber("1200")).toBe("1200");
+    expect(withDigitHouseNumber("north-west")).toBe("north-west");
+    expect(
+      saveBlockedReason({
+        ...base,
+        callerTexts: ["that's starting one two double zero pine street", "yes"],
+        agentTexts: ["1-2-oh-oh Pine Street. Is the ZIP code still 98101?"],
+        address: { street: "1-2-oh-oh Pine Street", city: "Seattle", state: "WA", zip: "98101" },
+      })?.error,
+    ).not.toBe("address_not_confirmed");
   });
 
   it("a numbered street said in words counts when read back in digits", () => {

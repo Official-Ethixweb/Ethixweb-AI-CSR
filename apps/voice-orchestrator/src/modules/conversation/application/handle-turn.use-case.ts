@@ -51,6 +51,7 @@ import {
   saveBlockedReason,
   saveCannotSucceedYet,
   readsBackStreet,
+  withDigitHouseNumber,
   spokenNumberNotReadBack,
   shouldNudgeForCallbackNumber,
   zipMissingNote,
@@ -2606,6 +2607,23 @@ export class HandleTurnUseCase {
       const filled = this.withConfirmedStreet(conversation, gateCallerTexts, gateAgentTexts, toolCall);
       if (filled) {
         toolCall = filled;
+      }
+      // 2026-12-04, Akash's booking call: the street came in as Grace says it,
+      // "1-8-oh-oh Pine Street". Saved as "1800 Pine Street", which is what the
+      // team dispatches on and what the readback check compares.
+      const givenAddress = toolCall.arguments["address"];
+      if (isRecord(givenAddress) && typeof givenAddress["street"] === "string") {
+        const [house = "", ...rest] = givenAddress["street"].trim().split(/\s+/);
+        const digitHouse = withDigitHouseNumber(house);
+        if (digitHouse !== house) {
+          toolCall = {
+            ...toolCall,
+            arguments: {
+              ...toolCall.arguments,
+              address: { ...givenAddress, street: [digitHouse, ...rest].join(" ") },
+            },
+          };
+        }
       }
       // 2026-12-04, Amar's 1st call: already saved as Michael, the model
       // re-saved him as "Before" (from "call me before arriving") and the

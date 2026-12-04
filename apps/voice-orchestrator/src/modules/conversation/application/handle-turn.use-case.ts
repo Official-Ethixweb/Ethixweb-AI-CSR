@@ -48,6 +48,7 @@ import {
   addressAsGivenNote,
   numberDeclinedNote,
   zipDisputedNote,
+  newNumberReadBackNote,
   saveBlockedReason,
   saveCannotSucceedYet,
   readsBackStreet,
@@ -852,6 +853,10 @@ export class HandleTurnUseCase {
     const zipDisputed = isTrailingOff
       ? null
       : zipDisputedNote(command.transcript, agentTextsSoFar.at(-1));
+    // See newNumberReadBackNote.
+    const newNumber = isTrailingOff
+      ? null
+      : newNumberReadBackNote([...callerTextsSoFar, command.transcript], agentTextsSoFar);
     // See numberDeclinedNote.
     const numberDeclined =
       isTrailingOff || wantsItAgain
@@ -1007,6 +1012,7 @@ export class HandleTurnUseCase {
       isTrailingOff ||
       wantsItAgain ||
       zipDisputed !== null ||
+      newNumber !== null ||
       pendingReadback !== null ||
       numberDeclined !== null ||
       nameDisputed !== null ||
@@ -1071,6 +1077,8 @@ export class HandleTurnUseCase {
       annotatedTranscript = `${ADDRESS_OFFERED_NOTE} ${annotatedTranscript}`;
     } else if (zipDisputed) {
       annotatedTranscript = `${directive(zipDisputed)} ${annotatedTranscript}`;
+    } else if (newNumber) {
+      annotatedTranscript = `${directive(newNumber)} ${annotatedTranscript}`;
     } else if (wantsItAgain) {
       annotatedTranscript = `${REPEAT_NOTE} ${annotatedTranscript}`;
     } else if (pendingReadback) {
@@ -1441,13 +1449,27 @@ export class HandleTurnUseCase {
         break;
       }
       iterationCount += 1;
+      // See withoutRepeatLookups: the same turn, said in words as well, for
+      // when the lookups are all that is on offer.
+      if (iteration === SILENT_TOOL_PASSES_BEFORE_TALKING && !responseText.trim()) {
+        pushMessage({ role: "system", content: TALK_NOW_NOTE });
+      }
       conversation.messages = compressMessages(conversation.messages);
 
       let turn: CompletionResult;
       try {
         turn = await this.streamOneCompletion(
           conversation,
-          toolsThisTurn,
+          // 2026-12-04, Amar's call: with the save held back, the model spent
+          // every turn on lookups (ten a turn: searchCustomer, getServiceAreas,
+          // getBusinessHours, again and again) and never spoke, so the caller
+          // heard "Sorry about the pause there" five times running. After two
+          // silent passes a lookup already run this turn is not offered again,
+          // so the model has nothing to do but talk.
+          withoutRepeatLookups(
+            toolsThisTurn,
+            iteration >= SILENT_TOOL_PASSES_BEFORE_TALKING && !responseText.trim() ? toolCallsExecuted : [],
+          ),
           command.signal,
           iteration,
           guardFacts,
@@ -4028,4 +4050,28 @@ export function selfCorrectionNote(latestCallerText: string): string | null {
     return null;
   }
   return `[The caller corrected themselves: they said "${said}" but mean "${meant}". Go only by "${meant}", never mention "${said}", and do not ask which one.]`;
+}
+
+/** See the loop's streamOneCompletion call. */
+const SILENT_TOOL_PASSES_BEFORE_TALKING = 2;
+const TALK_NOW_NOTE =
+  "[System note: you have already run your lookups this turn and the caller is waiting in silence. " +
+  "Do not call a lookup again. Reply to the caller now, in words.]";
+const REPEATABLE_LOOKUPS: ReadonlySet<string> = new Set([
+  "searchCustomer",
+  "getServiceAreas",
+  "getBusinessHours",
+  "lookupPreviousCalls",
+]);
+/**
+ * The tools minus every lookup already run this turn. Never empty when it
+ * started with something else: an empty tool list next to tool calls in the
+ * history is rejected by some providers.
+ */
+export function withoutRepeatLookups<T extends { name: string }>(
+  tools: readonly T[],
+  ranThisTurn: readonly string[],
+): T[] {
+  const kept = tools.filter((tool) => !(REPEATABLE_LOOKUPS.has(tool.name) && ranThisTurn.includes(tool.name)));
+  return kept.length > 0 ? kept : [...tools];
 }

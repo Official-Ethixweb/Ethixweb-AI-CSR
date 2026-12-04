@@ -885,6 +885,32 @@ export function numberDeclinedNote(
   );
 }
 
+/**
+ * 2026-12-04, Amar's call: he said no to the number read back and gave
+ * 206-555-0147. The save stays held back until a number the caller said is
+ * read back to them (spokenNumberNotReadBack), but nothing told the model
+ * so: the reminders said "save now", the model could not, and it ran
+ * lookups in a loop without a word. This is the missing instruction.
+ */
+export function newNumberReadBackNote(
+  callerTexts: readonly string[],
+  agentTexts: readonly string[],
+): string | null {
+  if (!spokenNumberNotReadBack(callerTexts, agentTexts)) {
+    return null;
+  }
+  const digits = spokenPhoneDigits(callerTexts)!;
+  const spoken = digits
+    .split("")
+    .map((d) => (d === "0" ? "oh" : d))
+    .join("-");
+  return (
+    `[The caller gave ${spoken} as their callback number and you have not read it back yet. ` +
+    `In this reply read it back once, digit by digit ("And is ${spoken} the best number to reach you?"). ` +
+    "Nothing is saved until they say yes; do not say it is saved.]"
+  );
+}
+
 /** The caller saying the ZIP Grace has is wrong, or that she never took it. */
 const ZIP_WRONG =
   /\bzip\b[^.?!]{0,40}\b(?:wrong|not (?:right|correct)|incorrect|again|forgot|missed|didn'?t (?:take|get))\b|\b(?:wrong|incorrect|forgot (?:to take |to get |about )?(?:my |the )?|missed (?:my |the )?|take (?:my |the )?|get (?:my |the )?)zip\b/i;

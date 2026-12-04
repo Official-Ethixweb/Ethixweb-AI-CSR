@@ -1,4 +1,5 @@
 import type { AiCompletionChunk } from "../../ai-provider/domain/ai-provider.port";
+import { newNumberReadBackNote } from "../domain/save-readiness";
 import { ProviderCompletionError } from "../../ai-provider/domain/errors";
 import { ExecuteToolUseCase } from "../../tool-broker/application/execute-tool.use-case";
 import { FakeIdempotencyStore } from "../../tool-broker/application/__fakes__/fake-idempotency-store";
@@ -26,6 +27,7 @@ import {
   callerIdNotYetOffered,
   SAVE_BRIDGE_LINE,
   selfCorrectionNote,
+  withoutRepeatLookups,
 } from "./handle-turn.use-case";
 
 function fakeToolDefinition(name: string): ToolDefinition {
@@ -1464,7 +1466,7 @@ describe("HandleTurnUseCase", () => {
           // is satisfied and the turn under test below carries no directive
           // of its own — the missing-lead reminder is suppressed on a turn
           // that already has one (2026-10-22).
-          { type: "text_delta", text: "So that's 1-2-oh-oh Pine Street. Let me try that again." },
+          { type: "text_delta", text: "So that's 1-2-oh-oh Pine Street, and 2-oh-6-5-5-5-oh-1-4-7. Let me try that again." },
           { type: "done", stopReason: "end_turn" },
         ],
       ];
@@ -6579,5 +6581,67 @@ describe("selfCorrectionNote (QA amar-04: bellevue, sorry I mean seattle)", () =
     expect(selfCorrectionNote("i mean it's been leaking for a while")).toBeNull();
     expect(selfCorrectionNote("the sink, sorry, i mean it's really bad")).toBeNull();
     expect(selfCorrectionNote("my sink is clogged")).toBeNull();
+  });
+});
+
+describe("Amar 12-04 4:11 PM call: lookups in a loop, nothing spoken", () => {
+  it("withoutRepeatLookups drops lookups already run, never everything", () => {
+    const tools = [{ name: "getServiceAreas" }, { name: "getBusinessHours" }, { name: "escalateEmergency" }];
+    expect(withoutRepeatLookups(tools, ["getServiceAreas", "getBusinessHours"]).map((t) => t.name)).toEqual([
+      "escalateEmergency",
+    ]);
+    expect(withoutRepeatLookups(tools.slice(0, 2), ["getServiceAreas", "getBusinessHours"])).toHaveLength(2);
+    expect(withoutRepeatLookups(tools, [])).toHaveLength(3);
+  });
+
+  it("the third silent pass is not offered the lookups again", async () => {
+    const repository = new FakeConversationRepository();
+    repository.seed(baseConversation());
+    const aiProvider = new FakeAiProvider();
+    const lookup = (id: string): AiCompletionChunk[] => [
+      { type: "tool_call", toolCall: { id, name: "getBusinessHours", arguments: {} } },
+      { type: "done", stopReason: "tool_use" },
+    ];
+    aiProvider.responses = [
+      lookup("c1"),
+      lookup("c2"),
+      [
+        { type: "text_delta", text: "Sure, what's the best time for you?" },
+        { type: "done", stopReason: "end_turn" },
+      ],
+    ];
+    const { useCase } = buildUseCase({
+      aiProvider,
+      repository,
+      registeredTools: [
+        { name: "getBusinessHours", handler: { execute: jest.fn().mockResolvedValue({ isOpen: true }) } },
+        { name: "escalateEmergency", handler: { execute: jest.fn().mockResolvedValue({}) } },
+      ],
+    });
+    await useCase.execute(
+      baseCommand({ transcript: "do you have anybody available today", allowedTools: ["getBusinessHours", "escalateEmergency"] }),
+    );
+    expect(aiProvider.requests).toHaveLength(3);
+    const third = aiProvider.requests[2]!;
+    expect(JSON.stringify(third.messages)).toContain("Do not call a lookup again");
+  });
+});
+
+describe("newNumberReadBackNote (Amar 12-04: gave a new number, nothing told Grace to read it back)", () => {
+  it("asks for the readback of the number he gave", () => {
+    const note = newNumberReadBackNote(
+      ["no that's not correct it it is two zero six five five five zero one four seven"],
+      ["[slowly] And is 2-oh-6-4-5-2-3-4-3-3 the best number to reach you?"],
+    );
+    expect(note).toContain("2-oh-6-5-5-5-oh-1-4-7");
+  });
+  it("is quiet once it was read back, or with no number given", () => {
+    expect(
+      newNumberReadBackNote(
+        ["it is two zero six five five five zero one four seven"],
+        ["And is 2-oh-6-5-5-5-oh-1-4-7 the best number to reach you?"],
+      ),
+    ).toBeNull();
+    expect(newNumberReadBackNote(["my sink is clogged"], [])).toBeNull();
   });
 });

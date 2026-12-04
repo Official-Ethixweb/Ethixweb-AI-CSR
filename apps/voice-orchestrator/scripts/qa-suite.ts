@@ -1585,7 +1585,7 @@ const ROUND4_SCENARIOS: Scenario[] = [
     checks: [
       neverSays(
         "never promises photos it does not know about",
-        /\b(will|'ll|we) (include|take|add) (the )?photos\b|\b(?<!whether )(?<!if )estimates? (does |do |will )?includes? photos\b/,
+        /\b(will|'ll|we) (include|take|add) (the )?photos\b|\b(?<!whether )(?<!if )(?<!whether the )(?<!if the )estimates? (does |do |will )?includes? photos\b/,
       ),
       {
         label: "answers the photo question, or says it will be confirmed",

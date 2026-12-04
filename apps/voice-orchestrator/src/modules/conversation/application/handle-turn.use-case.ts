@@ -1077,8 +1077,6 @@ export class HandleTurnUseCase {
       annotatedTranscript = `${ADDRESS_OFFERED_NOTE} ${annotatedTranscript}`;
     } else if (zipDisputed) {
       annotatedTranscript = `${directive(zipDisputed)} ${annotatedTranscript}`;
-    } else if (newNumber) {
-      annotatedTranscript = `${directive(newNumber)} ${annotatedTranscript}`;
     } else if (wantsItAgain) {
       annotatedTranscript = `${REPEAT_NOTE} ${annotatedTranscript}`;
     } else if (pendingReadback) {
@@ -1099,6 +1097,11 @@ export class HandleTurnUseCase {
       annotatedTranscript = `${ADDRESS_NOT_HEARD_NOTE} ${annotatedTranscript}`;
     } else if (addressAsGiven) {
       annotatedTranscript = `${directive(addressAsGiven)} ${annotatedTranscript}`;
+    } else if (newNumber) {
+      // Below every name and address readback: the closing confirmation reads
+      // the number back on its own turn anyway, and putting this first made
+      // Grace skip spelling the name (QA fullmix-06).
+      annotatedTranscript = `${directive(newNumber)} ${annotatedTranscript}`;
     } else if (needsName) {
       // Client feedback: a call could run several turns of triage without
       // ever asking for the caller's name, and prompt wording alone did not

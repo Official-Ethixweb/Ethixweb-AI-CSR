@@ -2186,7 +2186,15 @@ describe("HandleTurnUseCase", () => {
         { type: "done", stopReason: "end_turn" },
       ],
     ];
-    const { useCase } = buildUseCase({ aiProvider, repository });
+    const saveHandler = { execute: jest.fn().mockResolvedValue({ customer_id: "cust-1", created: true }) };
+    const { useCase } = buildUseCase({
+      aiProvider,
+      repository,
+      registeredTools: [
+        { name: "createCustomer", handler: saveHandler },
+        { name: "createLead", handler: saveHandler },
+      ],
+    });
     await useCase.execute(
       baseCommand({
         transcript: "it's two zero six five five five zero one six eight",

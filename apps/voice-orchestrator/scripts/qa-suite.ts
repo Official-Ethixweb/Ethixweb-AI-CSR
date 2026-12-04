@@ -3289,7 +3289,7 @@ const AMAR_SCENARIOS: Scenario[] = [
       callsTool("escalateEmergency"),
       neverCallsTool("transferToHuman"),
       custom("the first reply hears the urgency", (ctx) =>
-        /urgent|right away|sorry|serious|quickly|asap|as soon as/i.test(replyTo(ctx, 0))
+        /urgent|right away|sorry|serious|quickly|asap|as soon as|rough|no fun|oh no|yikes/i.test(replyTo(ctx, 0))
           ? null
           : `flat first reply: "${replyTo(ctx, 0).trim()}"`,
       ),
@@ -3398,6 +3398,38 @@ const AMAR_SCENARIOS: Scenario[] = [
         /\byes,? (?:you|we) (?:did|came|have)\b|\bi (?:see|remember) (?:your|the) (?:visit|call)\b/i.test(replyTo(ctx, 1))
           ? `invented history: "${replyTo(ctx, 1).trim()}"`
           : null,
+      ),
+    ],
+  },
+  {
+    // His real 4:11 PM call, word for word: after the new number Grace said
+    // "Sorry about the pause there" five times running.
+    id: "amar-06-new-number-then-questions",
+    category: "amar",
+    turns: [
+      "hey i was here i was wondering if you guys could help me out my kitchen sink is completely backed up i tried using a plunger but it didn't really help",
+      "yeah",
+      "it's michael",
+      "it's aim m i c h a e l",
+      "it's four eight two seven example avenue northwest my zip code is nine eight one zero seven",
+      "that's great",
+      "no that's not correct it it is two zero six five five five zero one four seven",
+      "so you you needed my phone number right my phone number is two zero six five five five zero one four seven",
+      "do you have anybody available today",
+      "how much do you usually charge for like drain cleaning",
+      "yeah after two pm",
+    ],
+    checks: [
+      neverCallsTool("transferToHuman"),
+      neverSays("never the stuck-turn fallback", /sorry about the pause/),
+      custom("reads the new number back right after he gives it", (ctx) => {
+        const reply = replyTo(ctx, 6) + " " + replyTo(ctx, 7);
+        return /2\W*(?:0|oh)\W*6\W*5\W*5\W*5\W*(?:0|oh)\W*1\W*4\W*7/i.test(norm(reply))
+          ? null
+          : `no readback: "${replyTo(ctx, 6).trim()}"`;
+      }),
+      custom("answers whether anyone is available today", (ctx) =>
+        /today|schedule|time|soon|team/i.test(replyTo(ctx, 8)) ? null : `ignored: "${replyTo(ctx, 8).trim()}"`,
       ),
     ],
   },

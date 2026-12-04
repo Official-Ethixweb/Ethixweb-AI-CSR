@@ -1691,3 +1691,29 @@ describe("a name corrected with its letters (2026-12-01 second test call)", () =
     },
   );
 });
+
+// 2026-12-04, Amar's 1st call: "will the technician call me before
+// arriving" turned "Michael" into "Before", and Grace asked him to spell
+// his name again.
+describe("'call me' that is about being called, not a name (client1204 call 1)", () => {
+  const opening = [
+    "my name is michael and my address is four eight two seven example avenue",
+    "northwest so seattle washington and my zip code is nine eight one zero seven",
+    "yeah that's correct",
+  ];
+  it.each([
+    "and will the technician call me before arriving",
+    "can you call me back later",
+    "please call me at two zero six five five five zero one four seven",
+    "have them call me first",
+    "could someone call me tomorrow morning",
+    "will they call me when they're on the way",
+  ])("keeps Michael after %p", (question) => {
+    const notes = buildCallNotes([...opening, question]);
+    expect(notes.statedName?.toLowerCase()).toBe("michael");
+  });
+  it("still takes a real 'call me' name", () => {
+    expect(buildCallNotes(["hi you can call me dana"]).statedName?.toLowerCase()).toBe("dana");
+    expect(buildCallNotes(["my name is robert but call me bob"]).statedName?.toLowerCase()).toBe("bob");
+  });
+});

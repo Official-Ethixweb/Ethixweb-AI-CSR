@@ -1343,6 +1343,31 @@ function endsMidSpelling(text: string): boolean {
  * name before this existed (2026-10-22), because "at" was in neither list.
  */
 const NOT_A_NAME_EXTRA = new Set([
+  // 2026-12-04, Amar's 1st call: "will the technician call me before
+  // arriving" made the name "Before". Words that follow "call me" when it
+  // is about being phoned.
+  "before",
+  "after",
+  "first",
+  "back",
+  "ahead",
+  "when",
+  "once",
+  "later",
+  "today",
+  "tonight",
+  "tomorrow",
+  "sometime",
+  "anytime",
+  "asap",
+  "beforehand",
+  "directly",
+  "instead",
+  "again",
+  "around",
+  "between",
+  "soon",
+  "whenever",
   // 2026-10-25: "this is chris said ...", "it's plus one eight seven ...".
   "said",
   "plus",

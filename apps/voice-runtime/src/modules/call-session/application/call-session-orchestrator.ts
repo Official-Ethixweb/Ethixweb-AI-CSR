@@ -45,6 +45,11 @@ import {
   isPartialNumberUtterance,
 } from "./fragment-detector";
 
+/** See the greeting in onCallStart. */
+const GREETING_LEAD_IN_MS = Number(
+  process.env["GREETING_LEAD_IN_MS"] ?? (process.env["NODE_ENV"] === "test" ? 0 : 1000),
+);
+
 /**
  * H1 — how long to wait, for a SHORT finalized transcript that
  * `looksLikeIncompleteFragment` flags as likely-still-forming, before
@@ -762,6 +767,16 @@ export class CallSessionOrchestrator {
       // speed ElevenLabs changes the voice's character, not just its pace.
       // The greeting now uses the same delivery as every other reply; the
       // comma after the name still sets it apart (see buildOpeningGreeting).
+      // 2026-12-04, Amar's test calls: the start of the greeting ("...Orchid
+      // Plumbing, I'm Grace") was sometimes cut or muffled, because audio
+      // sent the instant the stream opens can be lost while the phone leg
+      // finishes connecting. A short pause first lets the whole line be heard.
+      if (GREETING_LEAD_IN_MS > 0) {
+        await new Promise((resolve) => setTimeout(resolve, GREETING_LEAD_IN_MS));
+        if (this.ended) {
+          return;
+        }
+      }
       this.greetingPlaying = true;
       try {
         await this.speak(greeting, sink);

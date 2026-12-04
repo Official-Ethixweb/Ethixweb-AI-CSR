@@ -896,10 +896,18 @@ export function newNumberReadBackNote(
   callerTexts: readonly string[],
   agentTexts: readonly string[],
 ): string | null {
-  if (!spokenNumberNotReadBack(callerTexts, agentTexts)) {
+  // Only as the answer to Grace's own number question (Amar's case). A number
+  // given earlier in the call is read back by the closing confirmation, in
+  // its order: firing here then put the number ahead of the name and address
+  // and the save was refused (QA fullmix-06, round4-05, round4-06).
+  const lastAgent = agentTexts.at(-1) ?? "";
+  if (!NUMBER_ASKED.test(lastAgent) || !spokenNumberNotReadBack(callerTexts, agentTexts)) {
     return null;
   }
   const digits = spokenPhoneDigits(callerTexts)!;
+  if (spokenPhoneDigits(callerTexts.slice(-1)) !== digits) {
+    return null;
+  }
   const spoken = digits
     .split("")
     .map((d) => (d === "0" ? "oh" : d))

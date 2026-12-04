@@ -6643,5 +6643,9 @@ describe("newNumberReadBackNote (Amar 12-04: gave a new number, nothing told Gra
       ),
     ).toBeNull();
     expect(newNumberReadBackNote(["my sink is clogged"], [])).toBeNull();
+    // Given up front, the closing confirmation reads it back in its own order.
+    expect(
+      newNumberReadBackNote(["quentin 206-771-4420 3390 northwest 65th street"], ["Can I get your name?"]),
+    ).toBeNull();
   });
 });

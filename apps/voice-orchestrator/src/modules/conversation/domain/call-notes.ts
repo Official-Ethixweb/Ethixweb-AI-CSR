@@ -1368,6 +1368,16 @@ const NOT_A_NAME_EXTRA = new Set([
   "between",
   "soon",
   "whenever",
+  // QA amar-04 (Amar's 4th script): "it's david thompson but can you book
+  // it under my wife's name" made the last name "Thompson But".
+  "but",
+  "or",
+  "though",
+  "although",
+  "because",
+  "cause",
+  "could",
+  "would",
   // 2026-10-25: "this is chris said ...", "it's plus one eight seven ...".
   "said",
   "plus",

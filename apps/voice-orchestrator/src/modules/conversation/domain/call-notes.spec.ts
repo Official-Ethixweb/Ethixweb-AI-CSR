@@ -1717,3 +1717,15 @@ describe("'call me' that is about being called, not a name (client1204 call 1)",
     expect(buildCallNotes(["my name is robert but call me bob"]).statedName?.toLowerCase()).toBe("bob");
   });
 });
+
+// QA amar-04, Amar's 4th script: "it's david thompson but can you book it
+// under my wife's name" saved him as "David Thompson But".
+describe("a conjunction after the name is not part of it (amar-04)", () => {
+  it.each([
+    ["it's david thompson but can you book the appointment under my wife's name", "david thompson"],
+    ["my name is maria lopez or you can just say maria", "maria lopez"],
+    ["it's james cole because the account is in my name", "james cole"],
+  ])("%p gives %p", (said, name) => {
+    expect(buildCallNotes([said]).statedName?.toLowerCase()).toBe(name);
+  });
+});

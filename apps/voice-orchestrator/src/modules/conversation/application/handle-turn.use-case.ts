@@ -50,6 +50,7 @@ import {
   zipDisputedNote,
   saveBlockedReason,
   saveCannotSucceedYet,
+  readsBackStreet,
   spokenNumberNotReadBack,
   shouldNudgeForCallbackNumber,
   zipMissingNote,
@@ -2477,6 +2478,32 @@ export class HandleTurnUseCase {
     return isNameGroundedInCaller(first, callerTexts);
   }
 
+  /** See the createCustomer branch of runTool: a save missing the street the caller confirmed. */
+  private withConfirmedStreet(
+    conversation: Conversation,
+    callerTexts: readonly string[],
+    agentTexts: readonly string[],
+    toolCall: AiToolCallRequest,
+  ): AiToolCallRequest | null {
+    const given = toolCall.arguments["address"];
+    const address = isRecord(given) ? given : {};
+    if (typeof address["street"] === "string" && address["street"].trim()) {
+      return null;
+    }
+    const notes = buildCallNotes(callerTexts, conversation.transcript);
+    if (!notes.street || !agentTexts.some((text) => readsBackStreet(text, notes.street!, notes.zip))) {
+      return null;
+    }
+    const zip = typeof address["zip"] === "string" && /^\d{5}$/.test(address["zip"]) ? address["zip"] : notes.zip;
+    return {
+      ...toolCall,
+      arguments: {
+        ...toolCall.arguments,
+        address: { ...address, street: notes.street, ...(zip ? { zip } : {}) },
+      },
+    };
+  }
+
   /** See the createCustomer branch of runTool: the saved name, when a re-save would replace it with one never given. */
   private savedNameToKeep(
     conversation: Conversation,
@@ -2535,6 +2562,15 @@ export class HandleTurnUseCase {
       const gateAgentTexts = currentTurnText.trim()
         ? [...priorAgentTexts, currentTurnText]
         : priorAgentTexts;
+      // QA client1204-03 (Amar's 3rd call, replayed): after a ZIP correction
+      // the model saved with no street in the address, was refused twice,
+      // and the call ended on "I'm not able to save your request, please
+      // call us back". The street the caller gave and Grace read back is in
+      // the call notes: it is filled in here instead of refused.
+      const filled = this.withConfirmedStreet(conversation, gateCallerTexts, gateAgentTexts, toolCall);
+      if (filled) {
+        toolCall = filled;
+      }
       // 2026-12-04, Amar's 1st call: already saved as Michael, the model
       // re-saved him as "Before" (from "call me before arriving") and the
       // name gate told it to spell the name back, so Grace asked him to

@@ -2168,6 +2168,51 @@ describe("HandleTurnUseCase", () => {
     expect(sent).toContain("Call transferToHuman in THIS reply");
   });
 
+  // QA client1204-03: after a ZIP correction the model saved with no street,
+  // was refused twice, and told the caller it could not save.
+  it("fills in the confirmed street when a save leaves it out (client1204 call 3)", async () => {
+    const repository = new FakeConversationRepository();
+    repository.seed(baseConversation({ callerAni: "+12065550123", transcript: [
+          { speaker: "caller", text: "whenever i flush my toilet upstairs there is this weird bubbling sound", turnIndex: 0, offsetMs: 0, confidence: null, at: "2026-12-04T05:48:00Z" },
+          { speaker: "caller", text: "it's david thompson", turnIndex: 1, offsetMs: 0, confidence: null, at: "2026-12-04T05:48:00Z" },
+          { speaker: "caller", text: "it's three seven four two example avenue southwest my zip code is nine eight one one eight", turnIndex: 2, offsetMs: 0, confidence: null, at: "2026-12-04T05:48:00Z" },
+          { speaker: "agent", text: "Let me make sure I have it right: David, D-A-V-I-D, Thompson, at 3-7-4-2 Example Avenue Southwest, ZIP 9-8-1-1-8. Is that right?", turnIndex: 3, offsetMs: 0, confidence: null, at: "2026-12-04T05:48:00Z" },
+          { speaker: "caller", text: "yeah that's correct", turnIndex: 4, offsetMs: 0, confidence: null, at: "2026-12-04T05:48:00Z" },
+          { speaker: "agent", text: "And is 2-oh-6-5-5-5-oh-1-2-3 the best number to reach you?", turnIndex: 5, offsetMs: 0, confidence: null, at: "2026-12-04T05:48:00Z" },
+          { speaker: "caller", text: "so it's two zero six five five five zero one six eight but can you just take my zip code once again i think that's wrong", turnIndex: 6, offsetMs: 0, confidence: null, at: "2026-12-04T05:48:00Z" },
+          { speaker: "agent", text: "Got it, 2-oh-6-5-5-5-oh-1-6-8, thanks. Sorry about the ZIP, what's the correct one?", turnIndex: 7, offsetMs: 0, confidence: null, at: "2026-12-04T05:48:00Z" },
+    ] }));
+    const aiProvider = new FakeAiProvider();
+    aiProvider.responses = [
+      [
+        {
+          type: "tool_call",
+          toolCall: {
+            id: "call-1",
+            name: "createCustomer",
+            arguments: { name: { first: "David", last: "Thompson" }, phone: "+12065550168", address: { zip: "98122" } },
+          },
+        },
+        { type: "done", stopReason: "tool_use" },
+      ],
+      [
+        { type: "text_delta", text: "You're all set, David." },
+        { type: "done", stopReason: "end_turn" },
+      ],
+    ];
+    const saveHandler = { execute: jest.fn().mockResolvedValue({ customer_id: "cust-9", created: true }) };
+    const { useCase } = buildUseCase({
+      aiProvider,
+      repository,
+      registeredTools: [{ name: "createCustomer", handler: saveHandler }],
+    });
+    await useCase.execute(baseCommand({ transcript: "it's nine eight one two two", allowedTools: ["createCustomer"] }));
+    expect(saveHandler.execute).toHaveBeenCalledTimes(1);
+    const sent = JSON.stringify(saveHandler.execute.mock.calls[0]);
+    expect(sent).toMatch(/3742 example avenue southwest/i);
+    expect(sent).toContain("98122");
+  });
+
   // 2026-12-04, Amar's 2nd call: updateLead with an invented id before any lead existed.
   it("offers updateLead only once this call has a lead (client1204 call 2)", async () => {
     const offeredWith = async (leadId: string | null): Promise<string[]> => {

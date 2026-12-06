@@ -8,12 +8,14 @@ import {
   TENANT_ROUTING_PROVIDER,
   type TenantRoutingProvider,
 } from "../../tenant-routing/domain/tenant-routing.port";
+import { ringTeamUrl, takeTransfer } from "../../form-callback/pending-transfers";
 import { UnroutableCallError } from "../domain/errors";
 import {
   buildApologyTwiml,
   buildConnectStreamTwiml,
   buildDialGraceTwiml,
   buildDialHumanTwiml,
+  buildRedirectTwiml,
 } from "../domain/twiml.builder";
 import { signMediaStreamParams } from "../infrastructure/media-stream-auth.util";
 import { TwilioVoiceWebhookDto } from "./dto/twilio-voice-webhook.dto";
@@ -61,6 +63,12 @@ export class TwilioVoiceController {
         destination,
       });
       return buildDialHumanTwiml(destination);
+    }
+
+    const transferredCustomer = takeTransfer(body.From);
+    if (transferredCustomer !== null) {
+      log.info("customer transferred by Grace, ringing the team");
+      return buildRedirectTwiml(ringTeamUrl(0, transferredCustomer));
     }
 
     // Grace on Vapi takes the office line. Set to anything but "true" to go

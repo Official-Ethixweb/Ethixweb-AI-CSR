@@ -1,4 +1,3 @@
-import { transferNumbers } from "./form-config";
 import { toE164, type FormRequest } from "./form-request";
 import type { Lead } from "./lead-sms";
 
@@ -81,9 +80,9 @@ const PHONE_LEAD_SCHEMA = {
 };
 
 const reportToUs = () => ({
-  serverMessages: ["end-of-call-report"],
+  serverMessages: ["end-of-call-report", "transfer-destination-request"],
   server: {
-    url: `${(process.env["PUBLIC_BASE_URL"] ?? "").replace(/\/+$/, "")}/forms/call-ended`,
+    url: `${(process.env["PUBLIC_BASE_URL"] ?? "").replace(/\/+$/, "")}/forms/call-event`,
     headers: { "x-form-token": process.env["FORM_CALL_TOKEN"] ?? "" },
     timeoutSeconds: 20,
     backoffPlan: { type: "fixed", maxRetries: 3, baseDelaySeconds: 10 },
@@ -91,11 +90,7 @@ const reportToUs = () => ({
 });
 
 /** Our answer when Vapi asks who should take an incoming call. */
-export function buildInboundAnswer(
-  callerPhone: string,
-  knownName: string,
-): Record<string, unknown> {
-  const transferTool = buildTransferTool(transferNumbers(callerPhone), "customer");
+export function buildInboundAnswer(knownName: string): Record<string, unknown> {
   return {
     assistantId: process.env["VAPI_INBOUND_ASSISTANT_ID"],
     assistantOverrides: {
@@ -105,7 +100,7 @@ export function buildInboundAnswer(
           }
         : {}),
       variableValues: { known_name: knownName || "none" },
-      ...(transferTool ? { "tools:append": [transferTool] } : {}),
+      "tools:append": [TRANSFER_TOOL],
       analysisPlan: { structuredDataPlan: { enabled: true, schema: PHONE_LEAD_SCHEMA } },
       ...reportToUs(),
     },
@@ -118,7 +113,6 @@ export function buildCallRequest(
   ids: { assistantId: string; phoneNumberId: string },
 ): Record<string, unknown> {
   const firstName = form.name.split(" ")[0];
-  const transferTool = buildTransferTool(transferNumbers(phone), "website customer");
   return {
     ...ids,
     customer: { number: phone, ...(form.name ? { name: form.name } : {}) },
@@ -132,34 +126,26 @@ export function buildCallRequest(
         form_zip: form.zip || "not given",
         form_problem: formProblem(form) || "not given",
       },
-      "tools:append": [VOICEMAIL_TOOL, ...(transferTool ? [transferTool] : [])],
+      "tools:append": [VOICEMAIL_TOOL, TRANSFER_TOOL],
       analysisPlan: { structuredDataPlan: { enabled: true, schema: LEAD_SCHEMA } },
       ...reportToUs(),
     },
   };
 }
 
-/** Warm transfer: if nobody picks up, or it is voicemail, the customer comes back to Grace instead of being cut off. */
-function buildTransferTool(numbers: string[], who: string): Record<string, unknown> | null {
-  if (numbers.length === 0) {
-    return null;
-  }
+/** No destination on purpose: Vapi then asks us (transferAnswer) at the moment Grace transfers. */
+const TRANSFER_TOOL = { type: "transferCall", destinations: [] };
+
+/** Sends a transferred customer to our own office line, which rings the team (see pending-transfers.ts). */
+export function transferAnswer(): Record<string, unknown> {
   return {
-    type: "transferCall",
-    destinations: numbers.map((number, index) => ({
+    destination: {
       type: "number",
-      number,
-      description:
-        index === 0
-          ? "A team member. Always try this one first."
-          : `Backup team member ${index}. Use only after the one before did not answer.`,
-      message: index === 0 ? "Sure, connecting you now." : "Let me try someone else.",
-      transferPlan: {
-        mode: "warm-transfer-experimental",
-        message: `Hi, this is Grace. I have a ${who} on the line who wants to talk to someone. Connecting you now.`,
-        fallbackPlan: { message: "Sorry, they didn't pick up.", endCallEnabled: false },
-      },
-    })),
+      number: process.env["FORM_SMS_FROM"],
+      callerId: process.env["VAPI_INBOUND_NUMBER"],
+      message: "Sure, connecting you now.",
+      transferPlan: { mode: "blind-transfer" },
+    },
   };
 }
 

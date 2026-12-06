@@ -3,7 +3,8 @@ import { Body, Controller, Headers, HttpCode, HttpException, Post } from "@nestj
 import { CallRecordsService } from "./call-records.service";
 import { FormCallbackService, type FormCallbackStatus } from "./form-callback.service";
 import { FormRequestSchema } from "./form-request";
-import { buildInboundAnswer } from "./vapi-call";
+import { expectTransfer } from "./pending-transfers";
+import { buildInboundAnswer, transferAnswer } from "./vapi-call";
 
 /** Called by the website's server and by Vapi, never by a visitor's browser: the token must stay secret. */
 @Controller("forms")
@@ -36,23 +37,26 @@ export class FormCallbackController {
     @Body() body: unknown,
   ): Promise<Record<string, unknown>> {
     requireToken(token);
-    const message = (body as AssistantRequest | null)?.message;
+    const message = (body as VapiMessage | null)?.message;
     if (message?.type !== "assistant-request") {
       return {};
     }
-    const phone = message.call?.customer?.number ?? message.customer?.number ?? "";
-    return buildInboundAnswer(phone, await this.callRecords.knownFirstName(phone));
+    return buildInboundAnswer(await this.callRecords.knownFirstName(callerOf(message)));
   }
 
-  @Post("call-ended")
+  /** Vapi reports a finished call, or asks where to transfer a live one. */
+  @Post("call-event")
   @HttpCode(200)
-  async callEnded(
+  async callEvent(
     @Headers("x-form-token") token: string | undefined,
     @Body() body: unknown,
-  ): Promise<{ ok: true }> {
+  ): Promise<Record<string, unknown>> {
     requireToken(token);
-    const message = (body as { message?: { type?: unknown; call?: { id?: unknown } } } | null)
-      ?.message;
+    const message = (body as VapiMessage | null)?.message;
+    if (message?.type === "transfer-destination-request") {
+      expectTransfer(callerOf(message));
+      return transferAnswer();
+    }
     if (message?.type === "end-of-call-report" && typeof message.call?.id === "string") {
       await this.service.callEnded(message.call.id);
     }
@@ -60,12 +64,16 @@ export class FormCallbackController {
   }
 }
 
-interface AssistantRequest {
+interface VapiMessage {
   message?: {
     type?: unknown;
     customer?: { number?: string };
-    call?: { customer?: { number?: string } };
+    call?: { id?: unknown; customer?: { number?: string } };
   };
+}
+
+function callerOf(message: NonNullable<VapiMessage["message"]>): string {
+  return message.call?.customer?.number ?? message.customer?.number ?? "";
 }
 
 function requireToken(token: string | undefined): void {

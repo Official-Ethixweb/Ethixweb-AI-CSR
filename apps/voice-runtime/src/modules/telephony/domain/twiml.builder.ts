@@ -73,16 +73,46 @@ export function buildDialGraceTwiml(graceNumber: string, endedUrl: string): stri
   );
 }
 
-/** Rings these phones together, first one to pick up gets the caller. */
-export function buildDialTeamTwiml(numbers: string[]): string {
-  const dial = numbers.map((number) => `<Number>${escapeXml(number)}</Number>`).join("");
+/** Rings one team member. They hear `answeredUrl` first; `nextUrl` decides what happens after. */
+export function buildRingTeamTwiml(options: {
+  number: string;
+  callerId: string;
+  answeredUrl: string;
+  nextUrl: string;
+}): string {
   return (
     `<?xml version="1.0" encoding="UTF-8"?>` +
     `<Response>` +
-    (dial ? `<Dial timeout="25">${dial}</Dial>` : "") +
-    `<Say>Sorry we missed you. The team has your number and will call you back.</Say>` +
+    `<Dial timeout="20" callerId="${escapeXml(options.callerId)}" action="${escapeXml(options.nextUrl)}" method="POST">` +
+    `<Number url="${escapeXml(options.answeredUrl)}" method="POST">${escapeXml(options.number)}</Number>` +
+    `</Dial>` +
     `</Response>`
   );
+}
+
+export function buildPressToAcceptTwiml(acceptedUrl: string): string {
+  const say = `<Say>All Phase customer on the line. Press 1 to take the call.</Say>`;
+  return (
+    `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<Response>` +
+    `<Gather numDigits="1" timeout="5" action="${escapeXml(acceptedUrl)}" method="POST">${say}<Pause length="2"/>${say}</Gather>` +
+    `<Hangup/>` +
+    `</Response>`
+  );
+}
+
+export function buildNobodyAnsweredTwiml(): string {
+  return (
+    `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<Response>` +
+    `<Say>Sorry, everyone is on another call right now. The team has been told you called and will call you back.</Say>` +
+    `<Hangup/>` +
+    `</Response>`
+  );
+}
+
+export function buildRedirectTwiml(url: string): string {
+  return `<?xml version="1.0" encoding="UTF-8"?><Response><Redirect method="POST">${escapeXml(url)}</Redirect></Response>`;
 }
 
 export const EMPTY_TWIML = `<?xml version="1.0" encoding="UTF-8"?><Response></Response>`;

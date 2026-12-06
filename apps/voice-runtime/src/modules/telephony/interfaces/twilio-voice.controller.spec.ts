@@ -1,5 +1,6 @@
 import type { TenantRoutingProvider } from "../../tenant-routing/domain/tenant-routing.port";
 import { createNoopLogger } from "../../call-session/application/__fakes__/fake-logger";
+import { expectTransfer } from "../../form-callback/pending-transfers";
 import { verifyMediaStreamToken } from "../infrastructure/media-stream-auth.util";
 import { TwilioVoiceController } from "./twilio-voice.controller";
 import { TwilioVoiceWebhookDto } from "./dto/twilio-voice-webhook.dto";
@@ -63,6 +64,10 @@ describe("TwilioVoiceController", () => {
     expect(twiml).toContain("<Number>+15550001111</Number>");
     expect(twiml).toContain('action="https://runtime.example.com/webhooks/twilio/grace-ended"');
     expect(twiml).not.toContain("<Stream");
+
+    expectTransfer("+15551234567");
+    const transferred = await controller.voice(payload({ From: "+15550001111" }));
+    expect(transferred).toContain("/webhooks/twilio/ring-team?attempt=0&amp;phone=%2B15551234567");
   });
 
   it("generates a fresh callId on every invocation (docs/28 §B.1)", async () => {

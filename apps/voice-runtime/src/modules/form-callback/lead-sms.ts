@@ -60,6 +60,11 @@ export function pleaseCallSms(details: string[]): string {
   return ["Please call them:", ...details, "Reply YES when booked."].join("\n");
 }
 
+/** A customer asked for a person, or reached no one at all, and nobody on the team picked up. */
+export function missedTransferSms(customerPhone: string): string {
+  return `Nobody picked up a customer call. Please call them now: ${displayPhone(customerPhone) || "number hidden"}`;
+}
+
 function bookedTitle(details: string[]): string {
   return `Booked: ${details[0] ?? ""}`;
 }

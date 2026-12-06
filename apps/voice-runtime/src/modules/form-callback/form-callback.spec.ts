@@ -7,6 +7,7 @@ import { AppLoggerModule } from "../../shared/observability/app-logger.module";
 import { FormCallbackModule } from "./form-callback.module";
 import { isCallableCustomerNumber, isCallingHour, toE164 } from "./form-request";
 import { readReply } from "./lead-sms";
+import { expectTransfer, ringTeamUrl, takeTransfer } from "./pending-transfers";
 
 const TESTER = "+12065550123";
 const CUSTOMER = "+14255550188";
@@ -24,7 +25,6 @@ interface VapiRequest {
     voicemailDetection: unknown;
     "tools:append": Array<{
       type: string;
-      destinations: Array<{ number: string; transferPlan: unknown }>;
       rejectionPlan?: { conditions: Array<{ regex: string }> };
     }>;
   };
@@ -178,7 +178,7 @@ describe("form callback", () => {
   const endCall = async (token = "test-form-token"): Promise<number> => {
     const response = await app.inject({
       method: "POST",
-      url: "/forms/call-ended",
+      url: "/forms/call-event",
       headers: { "x-form-token": token },
       payload: { message: { type: "end-of-call-report", call: { id: "call-1" }, extra: 1 } },
     });
@@ -234,24 +234,12 @@ describe("form callback", () => {
             form_problem: "Leak Detection",
           },
           server: {
-            url: "https://voice.example.com/forms/call-ended",
+            url: "https://voice.example.com/forms/call-event",
             headers: { "x-form-token": "test-form-token" },
           },
         },
       });
       expect(texts).toEqual([]);
-    });
-
-    it("offers the team in order for a transfer, and comes back if nobody answers", async () => {
-      await submit();
-      const tool = vapiRequests[0]?.assistantOverrides["tools:append"].find(
-        (t) => t.type === "transferCall",
-      );
-      expect(tool?.destinations.map((d) => d.number)).toEqual([LARRY, GARY]);
-      expect(tool?.destinations[0]?.transferPlan).toMatchObject({
-        mode: "warm-transfer-experimental",
-        fallbackPlan: { endCallEnabled: false },
-      });
     });
 
     it("never takes a phone's call screening for voicemail", async () => {
@@ -314,10 +302,6 @@ describe("form callback", () => {
       expect((await submit()).status).toBe("number_not_allowed");
       expect(fetchMock).not.toHaveBeenCalled();
       expect((await submit({ phone: TESTER })).status).toBe("calling");
-      const tool = vapiRequests[0]?.assistantOverrides["tools:append"].find(
-        (t) => t.type === "transferCall",
-      );
-      expect(tool?.destinations.map((d) => d.number)).toEqual([TEST_TEAM]);
     });
 
     it("never dials foreign or Caribbean numbers for customers", async () => {
@@ -525,18 +509,12 @@ describe("form callback", () => {
       (vapiCall["analysis"] as { structuredData: Record<string, unknown> }).structuredData = extra;
     };
 
-    it("gives Grace the call with the right people to transfer to, never the caller", async () => {
-      const ring = async (number?: string): Promise<string[]> => {
-        const answer = (await incoming(number)).json<VapiRequest & { assistantId: string }>();
-        expect(answer.assistantId).toBe("assistant-2");
-        return (answer.assistantOverrides["tools:append"][0]?.destinations ?? []).map(
-          (destination) => destination.number,
-        );
-      };
-      expect(await ring(CUSTOMER)).toEqual([LARRY, GARY]);
-      expect(await ring()).toEqual([LARRY, GARY]);
-      expect(await ring(LARRY)).toEqual([GARY]);
-      expect(await ring(TESTER)).toEqual([TEST_TEAM]);
+    it("gives the call to Grace, and only for the right token", async () => {
+      const answer = (await incoming(CUSTOMER)).json<VapiRequest & { assistantId: string }>();
+      expect(answer.assistantId).toBe("assistant-2");
+      expect(answer.assistantOverrides["tools:append"]).toEqual([
+        { type: "transferCall", destinations: [] },
+      ]);
       expect((await incoming(CUSTOMER, "wrong")).statusCode).toBe(401);
     });
 
@@ -644,7 +622,7 @@ describe("form callback", () => {
       expect(texts).toHaveLength(3);
     });
 
-    it("rings and texts the team when Grace could not answer, and only then", async () => {
+    it("rings the team when Grace could not answer, and only then", async () => {
       const ended = async (status: string, seconds: string, call = "in-progress") =>
         (
           await twilioPost("grace-ended", {
@@ -656,11 +634,85 @@ describe("form callback", () => {
         ).body;
       expect(await ended("completed", "90")).toContain("<Response></Response>");
       expect(await ended("no-answer", "0", "completed")).toContain("<Response></Response>");
+      expect(await ended("failed", "0")).toContain(`>${LARRY}</Number>`);
+      expect(await ended("completed", "2")).toContain(`>${LARRY}</Number>`);
+    });
+  });
+
+  describe("transfers", () => {
+    const GRACE = "+17205550100";
+    const ring = async (customer: string, attempt: number, body: Record<string, string> = {}) =>
+      (
+        await twilioPost(
+          ringTeamUrl(attempt, customer).replace("https://voice.example.com/webhooks/twilio/", ""),
+          { From: GRACE, CallStatus: "in-progress", ...body },
+        )
+      ).body;
+
+    beforeEach(() => {
+      process.env["VAPI_INBOUND_NUMBER"] = GRACE;
+    });
+
+    it("sends the customer to our own line, which recognises exactly that one call", async () => {
+      const response = await app.inject({
+        method: "POST",
+        url: "/forms/call-event",
+        headers: { "x-form-token": "test-form-token" },
+        payload: {
+          message: {
+            type: "transfer-destination-request",
+            call: { customer: { number: CUSTOMER } },
+          },
+        },
+      });
+      expect(response.json()).toMatchObject({
+        destination: { number: OURS, callerId: GRACE, transferPlan: { mode: "blind-transfer" } },
+      });
+      expect(takeTransfer(CUSTOMER)).toBeNull();
+      expect(takeTransfer(GRACE)).toBe(CUSTOMER);
+      expect(takeTransfer(GRACE)).toBeNull();
+      expectTransfer(CUSTOMER);
+      now += 61_000;
+      expect(takeTransfer(GRACE)).toBeNull();
+    });
+
+    it("rings Larry, then Gary, then says sorry and texts the team", async () => {
+      const missed = { DialCallStatus: "no-answer", DialBridged: "false" };
+      expect(await ring(CUSTOMER, 0)).toContain(`>${LARRY}</Number>`);
+      expect(await ring(CUSTOMER, 1, missed)).toContain(`>${GARY}</Number>`);
       expect(texts).toHaveLength(0);
-      const team = `<Number>${LARRY}</Number><Number>${GARY}</Number>`;
-      expect(await ended("failed", "0")).toContain(team);
+      expect(await ring(CUSTOMER, 2, missed)).toContain("will call you back");
+      expect(texts.map((text) => text.to)).toEqual([LARRY, GARY, DISPATCH]);
+      expect(texts[0]?.body).toBe(
+        "Nobody picked up a customer call. Please call them now: (425) 555-0188",
+      );
+    });
+
+    it("stops after a real conversation, and treats an unaccepted voicemail as no answer", async () => {
+      const talked = { DialCallStatus: "completed", DialBridged: "true", CallStatus: "completed" };
+      expect(await ring(CUSTOMER, 1, talked)).toContain("<Response></Response>");
+      expect(texts).toHaveLength(0);
+      const voicemail = { DialCallStatus: "completed", DialBridged: "false" };
+      expect(await ring(CUSTOMER, 1, voicemail)).toContain(`>${GARY}</Number>`);
+    });
+
+    it("texts the team when the customer gives up while it rings", async () => {
+      await ring(CUSTOMER, 1, { DialCallStatus: "canceled", CallStatus: "completed" });
       expect(texts).toHaveLength(3);
-      expect(await ended("completed", "2")).toContain(team);
+    });
+
+    it("never rings the caller's own phone, and a tester only rings the tester", async () => {
+      expect(await ring(LARRY, 0)).toContain(`>${GARY}</Number>`);
+      expect(await ring("", 0)).toContain(`>${LARRY}</Number>`);
+      expect(await ring(TESTER, 0)).toContain(`>${TEST_TEAM}</Number>`);
+    });
+
+    it("needs a key press before the team member gets the customer", async () => {
+      expect((await twilioPost("team-answered", { From: OURS })).body).toContain("Press 1");
+      expect((await twilioPost("team-answered", { Digits: "1" })).body).toContain(
+        "<Response></Response>",
+      );
+      expect((await twilioPost("team-answered", { Digits: "1" }, "forged")).statusCode).toBe(403);
     });
   });
 

@@ -21,7 +21,12 @@ const MIDNIGHT_PACIFIC = new Date("2026-12-07T08:00:00Z").getTime();
 interface VapiRequest {
   assistantOverrides: {
     variableValues: Record<string, string>;
-    "tools:append": Array<{ destinations: Array<{ number: string; transferPlan: unknown }> }>;
+    voicemailDetection: unknown;
+    "tools:append": Array<{
+      type: string;
+      destinations: Array<{ number: string; transferPlan: unknown }>;
+      rejectionPlan?: { conditions: Array<{ regex: string }> };
+    }>;
   };
 }
 
@@ -202,12 +207,38 @@ describe("form callback", () => {
 
     it("offers the team in order for a transfer, and comes back if nobody answers", async () => {
       await submit();
-      const tool = vapiRequests[0]?.assistantOverrides["tools:append"][0];
+      const tool = vapiRequests[0]?.assistantOverrides["tools:append"].find(
+        (t) => t.type === "transferCall",
+      );
       expect(tool?.destinations.map((d) => d.number)).toEqual([LARRY, GARY]);
       expect(tool?.destinations[0]?.transferPlan).toMatchObject({
         mode: "warm-transfer-experimental",
         fallbackPlan: { endCallEnabled: false },
       });
+    });
+
+    it("never takes a phone's call screening for voicemail", async () => {
+      await submit();
+      const overrides = vapiRequests[0]?.assistantOverrides;
+      expect(overrides?.voicemailDetection).toBe("off");
+      const tool = overrides?.["tools:append"].find((t) => t.type === "voicemail");
+      const pattern = tool?.rejectionPlan?.conditions[0]?.regex ?? "";
+      // JavaScript has no inline (?i) flag.
+      const isScreening = new RegExp(pattern.replace("(?i)", ""), "i");
+      for (const line of [
+        "Thanks. Please stay on the line.",
+        "Hi, if you record your name and reason for calling, I'll see if this person is available.",
+        "Go ahead and say your name, and why you're calling.",
+      ]) {
+        expect(line).toMatch(isScreening);
+      }
+      for (const line of [
+        "Please leave a message after the tone.",
+        "You have reached the voicemail of Dana. The person you are trying to reach is not available.",
+        "Your call has been forwarded to an automated voice messaging system.",
+      ]) {
+        expect(line).not.toMatch(isScreening);
+      }
     });
 
     it("accepts a plain HTML form post", async () => {
@@ -246,7 +277,9 @@ describe("form callback", () => {
       expect((await submit()).status).toBe("number_not_allowed");
       expect(fetchMock).not.toHaveBeenCalled();
       expect((await submit({ phone: TESTER })).status).toBe("calling");
-      const tool = vapiRequests[0]?.assistantOverrides["tools:append"][0];
+      const tool = vapiRequests[0]?.assistantOverrides["tools:append"].find(
+        (t) => t.type === "transferCall",
+      );
       expect(tool?.destinations.map((d) => d.number)).toEqual([TEST_TEAM]);
     });
 

@@ -13,6 +13,28 @@ export interface VapiCall {
   assistantOverrides?: { variableValues?: Record<string, unknown> };
 }
 
+/**
+ * Grace decides what is voicemail, not Vapi's automatic detection: on the
+ * first real test call (2026-12-06) that took a phone's call screening
+ * ("Thanks. Please stay on the line.") for voicemail and hung up on a person
+ * about to answer. The rejection rule makes that impossible even if the model
+ * gets it wrong.
+ */
+const VOICEMAIL_TOOL = {
+  type: "voicemail",
+  beepDetectionEnabled: true,
+  rejectionPlan: {
+    conditions: [
+      {
+        type: "regex",
+        regex:
+          "(?i)(stay on the line|hold the line|please hold|one moment|record your name|say your name|state your name|who is calling|who's calling|reason for (your call|calling)|why you('re| are) calling|(person|they|he|she) (is|are|'s|'re) available)",
+        target: { position: -1, role: "user" },
+      },
+    ],
+  },
+};
+
 /** What Vapi pulls out of the conversation for the lead text. */
 const LEAD_SCHEMA = {
   type: "object",
@@ -43,7 +65,7 @@ export function buildCallRequest(
     customer: { number: phone, ...(form.name ? { name: form.name } : {}) },
     assistantOverrides: {
       firstMessage: `Hi${firstName ? ` ${firstName}` : ""}, this is Grace from All Phase Plumbing. You just sent us a request on our website. Is now a good time?`,
-      voicemailDetection: { provider: "vapi" },
+      voicemailDetection: "off",
       voicemailMessage:
         "Hi, this is Grace from All Phase Plumbing, calling about the request you sent on our website. Please call us back at 2 0 6, 3 0 9, 1 0 8 8. Thank you!",
       variableValues: {
@@ -51,7 +73,7 @@ export function buildCallRequest(
         form_zip: form.zip || "not given",
         form_problem: formProblem(form) || "not given",
       },
-      ...(transferTool ? { "tools:append": [transferTool] } : {}),
+      "tools:append": [VOICEMAIL_TOOL, ...(transferTool ? [transferTool] : [])],
       analysisPlan: { structuredDataPlan: { enabled: true, schema: LEAD_SCHEMA } },
       serverMessages: ["end-of-call-report"],
       server: {

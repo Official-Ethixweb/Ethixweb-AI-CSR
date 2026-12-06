@@ -179,7 +179,11 @@ export function customerSpoke(call: VapiCall): boolean {
 export function leadFromPhoneCall(call: VapiCall): Lead | null {
   const said = call.analysis?.structuredData ?? {};
   const transferred = call.endedReason === "assistant-forwarded-call";
-  if (!transferred && (!customerSpoke(call) || said["follow_up"] === false)) {
+  // Speech-to-text can stall mid-call (seen 2026-12-07), so a call that died in
+  // silence says nothing about whether the caller wanted something.
+  const cutShort = call.endedReason === "silence-timed-out";
+  const nothingWanted = said["follow_up"] === false && !cutShort;
+  if (!transferred && (!customerSpoke(call) || nothingWanted)) {
     return null;
   }
   return {

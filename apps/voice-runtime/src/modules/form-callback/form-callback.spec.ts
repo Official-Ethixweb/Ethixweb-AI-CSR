@@ -608,6 +608,13 @@ describe("form callback", () => {
       expect(saved.at(-1)?.[1]).toMatchObject({ status: "abandoned" });
     });
 
+    it("still texts about a caller whose call died in silence", async () => {
+      said({ follow_up: false });
+      vapiCall["endedReason"] = "silence-timed-out";
+      await endCall();
+      expect(texts).toHaveLength(3);
+    });
+
     it("always texts about a transferred caller", async () => {
       said({ follow_up: false, name: "Dana" });
       vapiCall["endedReason"] = "assistant-forwarded-call";

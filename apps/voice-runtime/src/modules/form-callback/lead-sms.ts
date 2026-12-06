@@ -5,18 +5,21 @@ export interface Lead {
   address: string;
   /** What happened on Grace's call, e.g. "Grace spoke to them." */
   outcome: string;
+  /** They phoned the office line, instead of sending the website form. */
+  phonedIn?: boolean;
 }
 
 const TITLE = "All Phase website lead";
+const PHONE_TITLE = "All Phase phone lead";
 const QUESTION = "Called and booking done? Reply YES or NO";
 
 export const ALREADY_BOOKED_REPLY = "Already booked, nothing to do. Thank you!";
-export const NO_LEAD_REPLY = "No website lead found.";
+export const NO_LEAD_REPLY = "No lead found.";
 export const HELP_REPLY = "Booking done? Please reply YES or NO.";
 
 export function renderLeadSms(lead: Lead): string {
   return [
-    TITLE,
+    lead.phonedIn ? PHONE_TITLE : TITLE,
     `${lead.name || "Name not given"}, ${displayPhone(lead.phone)}`,
     lead.problem,
     lead.address,
@@ -38,7 +41,7 @@ export function latestLead(sentTexts: string[]): { details: string[]; booked: bo
   const bookedSince = new Set<string>();
   for (const text of sentTexts) {
     const lines = text.split("\n");
-    if (lines[0] === TITLE && lines.at(-1) === QUESTION) {
+    if ((lines[0] === TITLE || lines[0] === PHONE_TITLE) && lines.at(-1) === QUESTION) {
       const details = lines.slice(1, -1);
       return { details, booked: bookedSince.has(bookedTitle(details)) };
     }

@@ -1,10 +1,18 @@
 import { HttpException, Inject, Injectable } from "@nestjs/common";
 import type { StructuredLogger } from "@ethixweb/shared-kernel";
 import { APP_LOGGER } from "../../shared/observability/app-logger.module";
+import { CallRecordsService } from "./call-records.service";
 import { isTestNumber } from "./form-config";
 import { isCallableCustomerNumber, isCallingHour, toE164, type FormRequest } from "./form-request";
 import { LeadSmsService } from "./lead-sms.service";
-import { buildCallRequest, formProblem, leadFromCall, type VapiCall } from "./vapi-call";
+import {
+  buildCallRequest,
+  customerSpoke,
+  formProblem,
+  leadFromCall,
+  leadFromPhoneCall,
+  type VapiCall,
+} from "./vapi-call";
 
 const VAPI_CALL_URL = "https://api.vapi.ai/call";
 const REQUEST_TIMEOUT_MS = 8_000;
@@ -47,6 +55,7 @@ export class FormCallbackService {
 
   constructor(
     private readonly leadSms: LeadSmsService,
+    private readonly callRecords: CallRecordsService,
     @Inject(APP_LOGGER) private readonly logger: StructuredLogger,
   ) {}
 
@@ -89,12 +98,24 @@ export class FormCallbackService {
       }
       const call = (await response.json()) as VapiCall;
       const phone = call.customer?.number;
+      if (call.assistantId && call.assistantId === process.env["VAPI_INBOUND_ASSISTANT_ID"]) {
+        const lead = leadFromPhoneCall(call);
+        if (lead && !(await this.leadSms.notifyTeam(lead, phone))) {
+          throw new Error("no lead text was accepted");
+        }
+        await this.callRecords.save(call, lead);
+        return;
+      }
       if (call.assistantId !== assistantId || !phone) {
         this.logger.warn("ended call is not a form callback", { vapiCallId: callId });
         return;
       }
-      if (!(await this.leadSms.notifyTeam(leadFromCall(call, phone)))) {
+      const lead = leadFromCall(call, phone);
+      if (!(await this.leadSms.notifyTeam(lead))) {
         throw new Error("no lead text was accepted");
+      }
+      if (customerSpoke(call)) {
+        await this.callRecords.remember(lead);
       }
     } catch (error) {
       // Forget it again so Vapi's retry gets another go at texting the lead.

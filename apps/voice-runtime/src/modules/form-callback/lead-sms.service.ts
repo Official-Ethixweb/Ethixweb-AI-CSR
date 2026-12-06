@@ -16,8 +16,8 @@ export class LeadSmsService {
   constructor(@Inject(APP_LOGGER) private readonly logger: StructuredLogger) {}
 
   /** Texts every recipient. True when at least one text was accepted, or there is nobody to text. */
-  async notifyTeam(lead: Lead): Promise<boolean> {
-    const recipients = leadSmsRecipients(lead.phone);
+  async notifyTeam(lead: Lead, callerPhone = lead.phone): Promise<boolean> {
+    const recipients = leadSmsRecipients(callerPhone);
     this.sentAt = this.sentAt.filter((at) => Date.now() - at < DAY_MS);
     if (recipients.length === 0 || this.sentAt.length >= MAX_LEADS_PER_DAY) {
       this.logger.warn("form lead text not sent", {

@@ -48,6 +48,23 @@ describe("TwilioVoiceController", () => {
     expect(twiml).toContain('<Parameter name="callerAni" value="+15551234567" />');
   });
 
+  it("hands the call to Grace on Vapi when that is switched on, and only then", async () => {
+    process.env["PUBLIC_BASE_URL"] = "https://runtime.example.com";
+    process.env["TWILIO_AUTH_TOKEN"] = "test-auth-token";
+    process.env["VAPI_INBOUND_NUMBER"] = "+15550001111";
+    const controller = new TwilioVoiceController(
+      new FakeTenantRoutingProvider(),
+      createNoopLogger(),
+    );
+    expect(await controller.voice(payload())).toContain("<Stream");
+
+    process.env["VAPI_INBOUND_LIVE"] = "true";
+    const twiml = await controller.voice(payload());
+    expect(twiml).toContain("<Number>+15550001111</Number>");
+    expect(twiml).toContain('action="https://runtime.example.com/webhooks/twilio/grace-ended"');
+    expect(twiml).not.toContain("<Stream");
+  });
+
   it("generates a fresh callId on every invocation (docs/28 §B.1)", async () => {
     process.env["PUBLIC_BASE_URL"] = "https://runtime.ngrok.example.com";
     process.env["TWILIO_AUTH_TOKEN"] = "test-auth-token";

@@ -12,6 +12,7 @@ import { UnroutableCallError } from "../domain/errors";
 import {
   buildApologyTwiml,
   buildConnectStreamTwiml,
+  buildDialGraceTwiml,
   buildDialHumanTwiml,
 } from "../domain/twiml.builder";
 import { signMediaStreamParams } from "../infrastructure/media-stream-auth.util";
@@ -60,6 +61,15 @@ export class TwilioVoiceController {
         destination,
       });
       return buildDialHumanTwiml(destination);
+    }
+
+    // Grace on Vapi takes the office line. Set to anything but "true" to go
+    // back to this service's own receptionist below.
+    const graceNumber = process.env["VAPI_INBOUND_NUMBER"];
+    if (process.env["VAPI_INBOUND_LIVE"] === "true" && graceNumber) {
+      log.info("inbound call handed to Grace on Vapi");
+      const baseUrl = (process.env["PUBLIC_BASE_URL"] ?? "").replace(/\/+$/, "");
+      return buildDialGraceTwiml(graceNumber, `${baseUrl}/webhooks/twilio/grace-ended`);
     }
 
     const route = body.To ? await this.tenantRouting.resolve(body.To) : null;

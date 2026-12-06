@@ -61,6 +61,32 @@ export function buildDialHumanTwiml(destinationE164: string): string {
   );
 }
 
+/** Hands the office line to Grace on Vapi. Her number sees the real caller's number; `endedUrl` hears how it went. */
+export function buildDialGraceTwiml(graceNumber: string, endedUrl: string): string {
+  return (
+    `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<Response>` +
+    `<Dial timeout="15" action="${escapeXml(endedUrl)}" method="POST">` +
+    `<Number>${escapeXml(graceNumber)}</Number>` +
+    `</Dial>` +
+    `</Response>`
+  );
+}
+
+/** Rings these phones together, first one to pick up gets the caller. */
+export function buildDialTeamTwiml(numbers: string[]): string {
+  const dial = numbers.map((number) => `<Number>${escapeXml(number)}</Number>`).join("");
+  return (
+    `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<Response>` +
+    (dial ? `<Dial timeout="25">${dial}</Dial>` : "") +
+    `<Say>Sorry we missed you. The team has your number and will call you back.</Say>` +
+    `</Response>`
+  );
+}
+
+export const EMPTY_TWIML = `<?xml version="1.0" encoding="UTF-8"?><Response></Response>`;
+
 /** A short static apology TwiML, used only when call-start (POST /conversations) itself fails — docs/28 §J step 2's "fallback routing, an apology message via a static TTS clip" is explicitly this runtime's own production decision to make, not voice-orchestrator's. Twilio's built-in <Say> (not ElevenLabs) is deliberate here: if the platform's own backend is unreachable, this is the one message that must not depend on that same backend chain being healthy. */
 export function buildApologyTwiml(): string {
   return (

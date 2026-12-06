@@ -15,9 +15,11 @@ export function leadSmsRecipients(customerPhone: string): string[] {
   return numbers(isTestNumber(customerPhone) ? "FORM_TEST_TEAM_NUMBERS" : "FORM_TEAM_SMS_NUMBERS");
 }
 
-/** Who Grace rings when the customer wants a person, in the order to try them. */
+/** Who Grace rings when the customer wants a person, in the order to try them. Never the caller's own phone. */
 export function transferNumbers(customerPhone: string): string[] {
-  return numbers(isTestNumber(customerPhone) ? "FORM_TEST_TEAM_NUMBERS" : "FORM_TRANSFER_NUMBERS");
+  return isTestNumber(customerPhone)
+    ? numbers("FORM_TEST_TEAM_NUMBERS")
+    : numbers("FORM_TRANSFER_NUMBERS").filter((number) => number !== customerPhone);
 }
 
 /** Everyone who got the same lead texts as this person, themselves included. Empty for a stranger. */

@@ -1,5 +1,5 @@
 import { transferNumbers } from "./form-config";
-import type { FormRequest } from "./form-request";
+import { toE164, type FormRequest } from "./form-request";
 import type { Lead } from "./lead-sms";
 
 /** The parts of Vapi's call object this module reads (GET /call/:id). */
@@ -8,7 +8,9 @@ export interface VapiCall {
   assistantId?: string;
   endedReason?: string;
   customer?: { number?: string };
-  artifact?: { transcript?: string };
+  startedAt?: string;
+  endedAt?: string;
+  artifact?: { transcript?: string; messages?: Array<{ role?: string; message?: string }> };
   analysis?: { structuredData?: Record<string, unknown> };
   assistantOverrides?: { variableValues?: Record<string, unknown> };
 }
@@ -53,13 +55,70 @@ const LEAD_SCHEMA = {
   },
 };
 
+/** A call to the office line also decides whether there is anything to follow up, and how the dashboard files it. */
+const PHONE_LEAD_SCHEMA = {
+  type: "object",
+  properties: {
+    ...LEAD_SCHEMA.properties,
+    phone: {
+      type: "string",
+      description:
+        "Callback number the caller gave, digits only. Empty if they gave none or it is the number they called from.",
+    },
+    follow_up: {
+      type: "boolean",
+      description:
+        "False only for spam, sales calls, robocalls, wrong numbers, or a caller who clearly wants nothing more from the team. True for everyone else, including unfinished requests and complaints.",
+    },
+    priority: {
+      type: "string",
+      enum: ["emergency", "urgent", "routine", "estimate"],
+      description:
+        "emergency: active flooding, sewage, gas or danger. urgent: needs help today. estimate: wants a look and a quote. Otherwise routine.",
+    },
+    property: { type: "string", enum: ["residential", "commercial"] },
+  },
+};
+
+const reportToUs = () => ({
+  serverMessages: ["end-of-call-report"],
+  server: {
+    url: `${(process.env["PUBLIC_BASE_URL"] ?? "").replace(/\/+$/, "")}/forms/call-ended`,
+    headers: { "x-form-token": process.env["FORM_CALL_TOKEN"] ?? "" },
+    timeoutSeconds: 20,
+    backoffPlan: { type: "fixed", maxRetries: 3, baseDelaySeconds: 10 },
+  },
+});
+
+/** Our answer when Vapi asks who should take an incoming call. */
+export function buildInboundAnswer(
+  callerPhone: string,
+  knownName: string,
+): Record<string, unknown> {
+  const transferTool = buildTransferTool(transferNumbers(callerPhone), "customer");
+  return {
+    assistantId: process.env["VAPI_INBOUND_ASSISTANT_ID"],
+    assistantOverrides: {
+      ...(knownName
+        ? {
+            firstMessage: `Thanks for calling All Phase Plumbing, this is Grace. Is this ${knownName}? So nice to talk to you again!`,
+          }
+        : {}),
+      variableValues: { known_name: knownName || "none" },
+      ...(transferTool ? { "tools:append": [transferTool] } : {}),
+      analysisPlan: { structuredDataPlan: { enabled: true, schema: PHONE_LEAD_SCHEMA } },
+      ...reportToUs(),
+    },
+  };
+}
+
 export function buildCallRequest(
   form: FormRequest,
   phone: string,
   ids: { assistantId: string; phoneNumberId: string },
 ): Record<string, unknown> {
   const firstName = form.name.split(" ")[0];
-  const transferTool = buildTransferTool(transferNumbers(phone));
+  const transferTool = buildTransferTool(transferNumbers(phone), "website customer");
   return {
     ...ids,
     customer: { number: phone, ...(form.name ? { name: form.name } : {}) },
@@ -75,19 +134,13 @@ export function buildCallRequest(
       },
       "tools:append": [VOICEMAIL_TOOL, ...(transferTool ? [transferTool] : [])],
       analysisPlan: { structuredDataPlan: { enabled: true, schema: LEAD_SCHEMA } },
-      serverMessages: ["end-of-call-report"],
-      server: {
-        url: `${(process.env["PUBLIC_BASE_URL"] ?? "").replace(/\/+$/, "")}/forms/call-ended`,
-        headers: { "x-form-token": process.env["FORM_CALL_TOKEN"] ?? "" },
-        timeoutSeconds: 20,
-        backoffPlan: { type: "fixed", maxRetries: 3, baseDelaySeconds: 10 },
-      },
+      ...reportToUs(),
     },
   };
 }
 
 /** Warm transfer: if nobody picks up, or it is voicemail, the customer comes back to Grace instead of being cut off. */
-function buildTransferTool(numbers: string[]): Record<string, unknown> | null {
+function buildTransferTool(numbers: string[], who: string): Record<string, unknown> | null {
   if (numbers.length === 0) {
     return null;
   }
@@ -103,8 +156,7 @@ function buildTransferTool(numbers: string[]): Record<string, unknown> | null {
       message: index === 0 ? "Sure, connecting you now." : "Let me try someone else.",
       transferPlan: {
         mode: "warm-transfer-experimental",
-        message:
-          "Hi, this is Grace. I have a website customer on the line who wants to talk to someone. Connecting you now.",
+        message: `Hi, this is Grace. I have a ${who} on the line who wants to talk to someone. Connecting you now.`,
         fallbackPlan: { message: "Sorry, they didn't pick up.", endCallEnabled: false },
       },
     })),
@@ -133,8 +185,25 @@ export function leadFromCall(call: VapiCall, phone: string): Lead {
   };
 }
 
-function customerSpoke(call: VapiCall): boolean {
+export function customerSpoke(call: VapiCall): boolean {
   return call.endedReason !== "voicemail" && /^User:/m.test(call.artifact?.transcript ?? "");
+}
+
+/** A finished call to the office line. Null when there is nobody to call back: a hang-up, spam, a wrong number. */
+export function leadFromPhoneCall(call: VapiCall): Lead | null {
+  const said = call.analysis?.structuredData ?? {};
+  const transferred = call.endedReason === "assistant-forwarded-call";
+  if (!transferred && (!customerSpoke(call) || said["follow_up"] === false)) {
+    return null;
+  }
+  return {
+    name: clean(said["name"], 60),
+    phone: toE164(clean(said["phone"], 40)) ?? call.customer?.number ?? "number hidden",
+    problem: clean(said["problem"], 250),
+    address: clean(said["address"], 150),
+    outcome: outcome(call, true),
+    phonedIn: true,
+  };
 }
 
 function outcome(call: VapiCall, spoke: boolean): string {

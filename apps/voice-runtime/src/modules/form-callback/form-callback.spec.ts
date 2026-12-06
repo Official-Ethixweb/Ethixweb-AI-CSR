@@ -42,6 +42,9 @@ describe("form callback", () => {
   let inbox: Record<string, string[]>;
   let texts: Array<{ to: string; from: string; body: string }>;
   let vapiRequests: VapiRequest[];
+  let saved: Array<[string, Record<string, unknown>]>;
+  let coreApiStatus: number;
+  let knownCustomer: { id: string; name: string } | null;
 
   beforeEach(async () => {
     process.env = {
@@ -61,6 +64,10 @@ describe("form callback", () => {
       VAPI_API_KEY: "test-vapi-key",
       VAPI_FORM_ASSISTANT_ID: "assistant-1",
       VAPI_PHONE_NUMBER_ID: "number-1",
+      VAPI_INBOUND_ASSISTANT_ID: "assistant-2",
+      CORE_API_BASE_URL: "http://core-api/v1",
+      CORE_API_SERVICE_API_KEY: "core-key",
+      TENANT_ROUTING_DEFAULT_BUSINESS_ID: "business-1",
     };
     delete process.env["FORM_CALL_DAILY_LIMIT"];
     now = NOON_PACIFIC;
@@ -70,6 +77,9 @@ describe("form callback", () => {
     inbox = {};
     texts = [];
     vapiRequests = [];
+    saved = [];
+    coreApiStatus = 201;
+    knownCustomer = null;
     vapiCall = {
       id: "call-1",
       assistantId: "assistant-1",
@@ -116,6 +126,14 @@ describe("form callback", () => {
               })),
             }),
           );
+        }
+        if (url.startsWith("http://core-api/v1")) {
+          const path = url.slice("http://core-api/v1".length);
+          saved.push([path, JSON.parse(init?.body as string) as Record<string, unknown>]);
+          const body = path.endsWith("/resolve")
+            ? JSON.stringify(knownCustomer)
+            : JSON.stringify({ id: `id-of${path}` });
+          return new Response(body, { status: coreApiStatus });
         }
         throw new Error(`unexpected request to ${url}`);
       });
@@ -167,23 +185,30 @@ describe("form callback", () => {
     return response.statusCode;
   };
 
-  const textBack = async (from: string, body: string, token = "twilio-test-token") => {
-    const params: Record<string, string> = { Body: body, From: from, To: OURS };
+  const twilioPost = (
+    path: string,
+    params: Record<string, string>,
+    token = "twilio-test-token",
+  ) => {
     const signed = Object.keys(params)
       .sort()
       .reduce(
         (data, key) => data + key + params[key],
-        "https://voice.example.com/webhooks/twilio/form-sms",
+        `https://voice.example.com/webhooks/twilio/${path}`,
       );
-    const response = await app.inject({
+    return app.inject({
       method: "POST",
-      url: "/webhooks/twilio/form-sms",
+      url: `/webhooks/twilio/${path}`,
       headers: {
         "content-type": "application/x-www-form-urlencoded",
         "x-twilio-signature": createHmac("sha1", token).update(signed).digest("base64"),
       },
       payload: new URLSearchParams(params).toString(),
     });
+  };
+
+  const textBack = async (from: string, body: string, token?: string) => {
+    const response = await twilioPost("form-sms", { Body: body, From: from, To: OURS }, token);
     const answer = /<Message>([^]*)<\/Message>/.exec(response.body)?.[1];
     if (answer) {
       (inbox[from] ??= []).unshift(answer);
@@ -463,12 +488,179 @@ describe("form callback", () => {
 
     it("answers anything else with a reminder, and copes without a lead", async () => {
       expect((await textBack(GARY, "who is this")).answer).toContain("reply YES or NO");
-      expect((await textBack(GARY, "YES")).answer).toBe("No website lead found.");
+      expect((await textBack(GARY, "YES")).answer).toBe("No lead found.");
     });
 
     it("stays silent for strangers and rejects forged requests", async () => {
       expect(await textBack(CUSTOMER, "NO")).toEqual({ code: 200, answer: undefined });
       expect((await textBack(LARRY, "NO", "forged")).code).toBe(403);
+    });
+  });
+
+  describe("calls to the office line", () => {
+    const incoming = (number?: string, token = "test-form-token") =>
+      app.inject({
+        method: "POST",
+        url: "/forms/incoming-call",
+        headers: { "x-form-token": token },
+        payload: { message: { type: "assistant-request", call: { customer: { number } } } },
+      });
+
+    beforeEach(() => {
+      vapiCall["assistantId"] = "assistant-2";
+      vapiCall["startedAt"] = "2026-12-07T20:00:00.000Z";
+      vapiCall["endedAt"] = "2026-12-07T20:03:00.000Z";
+      vapiCall["artifact"] = {
+        transcript: "AI: Thanks for calling\nUser: My sink leaks",
+        messages: [
+          { role: "system", message: "secret prompt" },
+          { role: "bot", message: "Thanks for calling" },
+          { role: "user", message: "My sink leaks" },
+          { role: "tool_calls" },
+        ],
+      };
+      delete vapiCall["assistantOverrides"];
+    });
+    const said = (extra: Record<string, unknown>) => {
+      (vapiCall["analysis"] as { structuredData: Record<string, unknown> }).structuredData = extra;
+    };
+
+    it("gives Grace the call with the right people to transfer to, never the caller", async () => {
+      const ring = async (number?: string): Promise<string[]> => {
+        const answer = (await incoming(number)).json<VapiRequest & { assistantId: string }>();
+        expect(answer.assistantId).toBe("assistant-2");
+        return (answer.assistantOverrides["tools:append"][0]?.destinations ?? []).map(
+          (destination) => destination.number,
+        );
+      };
+      expect(await ring(CUSTOMER)).toEqual([LARRY, GARY]);
+      expect(await ring()).toEqual([LARRY, GARY]);
+      expect(await ring(LARRY)).toEqual([GARY]);
+      expect(await ring(TESTER)).toEqual([TEST_TEAM]);
+      expect((await incoming(CUSTOMER, "wrong")).statusCode).toBe(401);
+    });
+
+    it("greets a returning caller by first name, and anyone else normally", async () => {
+      const greeting = async () =>
+        (await incoming(CUSTOMER)).json<{ assistantOverrides: { firstMessage?: string } }>()
+          .assistantOverrides.firstMessage;
+      expect(await greeting()).toBeUndefined();
+      knownCustomer = { id: "c1", name: "Dana Whitfield" };
+      expect(await greeting()).toContain("Is this Dana? So nice to talk to you again!");
+      for (const name of ["Name not given", "Unknown", "J", "+1 206", ""]) {
+        knownCustomer = { id: "c1", name };
+        expect(await greeting()).toBeUndefined();
+      }
+      coreApiStatus = 500;
+      knownCustomer = { id: "c1", name: "Dana" };
+      expect(await greeting()).toBeUndefined();
+    });
+
+    it("texts the team a phone lead, takes YES or NO, and saves it to the dashboard", async () => {
+      expect(await endCall()).toBe(200);
+      expect(texts.map((text) => text.to)).toEqual([LARRY, GARY, DISPATCH]);
+      expect(texts[0]?.body).toBe(
+        [
+          "All Phase phone lead",
+          "Dana Whitfield, (425) 555-0188",
+          "Kitchen sink leaking, wants today.",
+          "12 Oak St, Tukwila 98168",
+          "Grace spoke to them.",
+          "Called and booking done? Reply YES or NO",
+        ].join("\n"),
+      );
+      expect((await textBack(LARRY, "NO")).answer).toMatch(/^Please call them:\nDana Whitfield/);
+      expect(saved).toEqual([
+        ["/internal/calls", expect.objectContaining({ telephonyCallSid: "call-1" })],
+        [
+          "/internal/customers",
+          {
+            businessId: "business-1",
+            name: "Dana Whitfield",
+            phoneE164: CUSTOMER,
+            address: { street: "12 Oak St, Tukwila 98168" },
+          },
+        ],
+        [
+          "/internal/leads",
+          {
+            businessId: "business-1",
+            customerId: "id-of/internal/customers",
+            callId: "call-1",
+            problemSummary: "Kitchen sink leaking, wants today.",
+            priority: "routine",
+            leadType: "residential",
+          },
+        ],
+        [
+          "/internal/calls/by-telephony-sid/call-1/end",
+          expect.objectContaining({
+            status: "completed",
+            transcript: [
+              { turnIndex: 0, speaker: "agent", text: "Thanks for calling" },
+              { turnIndex: 1, speaker: "caller", text: "My sink leaks" },
+            ],
+          }),
+        ],
+      ]);
+    });
+
+    it("uses the callback number they gave, but a tester's call still only texts the tester", async () => {
+      said({ name: "Dana", problem: "Leak", phone: "206 555 0199", priority: "urgent" });
+      vapiCall["customer"] = { number: TESTER };
+      await endCall();
+      expect(texts.map((text) => text.to)).toEqual([TEST_TEAM]);
+      expect(texts[0]?.body).toContain("Dana, (206) 555-0199");
+      expect(saved[2]?.[1]).toMatchObject({ priority: "urgent" });
+    });
+
+    it("keeps a lead from a hidden number, and one whose details could not be read", async () => {
+      said({});
+      delete vapiCall["customer"];
+      expect(await endCall()).toBe(200);
+      expect(texts).toHaveLength(3);
+      expect(texts[0]?.body).toContain("Name not given, number hidden");
+      expect(saved.map(([path]) => path)).not.toContain("/internal/leads");
+    });
+
+    it("texts nobody about spam or a wrong number", async () => {
+      said({ follow_up: false });
+      await endCall();
+      expect(texts).toHaveLength(0);
+      expect(saved.at(-1)?.[1]).toMatchObject({ status: "abandoned" });
+    });
+
+    it("always texts about a transferred caller", async () => {
+      said({ follow_up: false, name: "Dana" });
+      vapiCall["endedReason"] = "assistant-forwarded-call";
+      await endCall();
+      expect(texts[0]?.body).toContain("Grace transferred them to the team.");
+    });
+
+    it("a dashboard failure never loses or repeats the text", async () => {
+      coreApiStatus = 500;
+      expect(await endCall()).toBe(200);
+      expect(await endCall()).toBe(200);
+      expect(texts).toHaveLength(3);
+    });
+
+    it("rings and texts the team when Grace could not answer, and only then", async () => {
+      const ended = async (status: string, seconds: string, call = "in-progress") =>
+        (
+          await twilioPost("grace-ended", {
+            From: CUSTOMER,
+            CallStatus: call,
+            DialCallStatus: status,
+            DialCallDuration: seconds,
+          })
+        ).body;
+      expect(await ended("completed", "90")).toContain("<Response></Response>");
+      expect(await ended("no-answer", "0", "completed")).toContain("<Response></Response>");
+      expect(texts).toHaveLength(0);
+      const team = `<Number>${LARRY}</Number><Number>${GARY}</Number>`;
+      expect(await ended("failed", "0")).toContain(team);
+      expect(texts).toHaveLength(3);
+      expect(await ended("completed", "2")).toContain(team);
     });
   });
 

@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { APP_FILTER } from "@nestjs/core";
 import { ConfigModule } from "@nestjs/config";
 import { CallSessionModule } from "./modules/call-session/call-session.module";
+import { FormCallbackModule } from "./modules/form-callback/form-callback.module";
 import { HealthModule } from "./modules/health/health.module";
 import { TelephonyModule } from "./modules/telephony/telephony.module";
 import { AppLoggerModule } from "./shared/observability/app-logger.module";
@@ -18,7 +19,8 @@ import { DomainExceptionFilter } from "./shared/http/domain-exception.filter";
  * this service does is OUTBOUND (calling voice-orchestrator with
  * ORCHESTRATOR_SERVICE_TOKEN, calling Deepgram/ElevenLabs/Twilio's REST
  * API with their own credentials) — there is no second inbound
- * service-to-service caller to gate globally.
+ * service-to-service caller to gate globally. The one exception, the website
+ * form callback (FormCallbackController), checks its own token.
  */
 @Module({
   imports: [
@@ -40,6 +42,7 @@ import { DomainExceptionFilter } from "./shared/http/domain-exception.filter";
     HealthModule,
     CallSessionModule,
     TelephonyModule,
+    FormCallbackModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }],
 })

@@ -1,0 +1,27 @@
+function numbers(name: string): string[] {
+  return (process.env[name] ?? "")
+    .split(",")
+    .map((number) => number.trim())
+    .filter(Boolean);
+}
+
+/** Numbers that may always be called, at any hour. Their leads never reach the real team. */
+export function isTestNumber(phone: string): boolean {
+  return numbers("FORM_CALL_TEST_NUMBERS").includes(phone);
+}
+
+/** Who gets the lead text: the real team, or the tester's own phone for a test call. */
+export function leadSmsRecipients(customerPhone: string): string[] {
+  return numbers(isTestNumber(customerPhone) ? "FORM_TEST_TEAM_NUMBERS" : "FORM_TEAM_SMS_NUMBERS");
+}
+
+/** Who Grace rings when the customer wants a person, in the order to try them. */
+export function transferNumbers(customerPhone: string): string[] {
+  return numbers(isTestNumber(customerPhone) ? "FORM_TEST_TEAM_NUMBERS" : "FORM_TRANSFER_NUMBERS");
+}
+
+export function isTeamNumber(phone: string): boolean {
+  return [...numbers("FORM_TEAM_SMS_NUMBERS"), ...numbers("FORM_TEST_TEAM_NUMBERS")].includes(
+    phone,
+  );
+}

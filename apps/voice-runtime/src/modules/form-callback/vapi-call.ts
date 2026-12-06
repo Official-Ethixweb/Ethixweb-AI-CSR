@@ -43,7 +43,7 @@ const LEAD_SCHEMA = {
     problem: {
       type: "string",
       description:
-        "The plumbing problem and anything the plumber must know, including urgency and preferred time. One plain sentence, at most 25 words, in English.",
+        "The plumbing problem and anything the plumber must know, including urgency and preferred time. One plain sentence, at most 25 words, in English. If they asked not to be called, or said they never sent a request, start with exactly that, e.g. 'DO NOT CALL: says they never sent a request.'",
     },
     address: {
       type: "string",

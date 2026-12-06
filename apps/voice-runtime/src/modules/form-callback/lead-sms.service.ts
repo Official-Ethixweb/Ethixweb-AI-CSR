@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { StructuredLogger } from "@ethixweb/shared-kernel";
 import { APP_LOGGER } from "../../shared/observability/app-logger.module";
 import { leadSmsRecipients } from "./form-config";
-import { pleaseCallSms, renderLeadSms, type Lead } from "./lead-sms";
+import { renderLeadSms, type Lead } from "./lead-sms";
 
 const REQUEST_TIMEOUT_MS = 8_000;
 const DAY_MS = 24 * 60 * 60_000;
@@ -33,8 +33,8 @@ export class LeadSmsService {
     return sent > 0;
   }
 
-  /** "Please call them" plus the client's details, for the last lead texted to this person. */
-  async latestLeadFor(teamNumber: string): Promise<string | null> {
+  /** Our latest texts to this person, newest first. */
+  async textsSentTo(teamNumber: string): Promise<string[]> {
     const query = new URLSearchParams({
       To: teamNumber,
       From: process.env["FORM_SMS_FROM"] ?? "",
@@ -44,18 +44,11 @@ export class LeadSmsService {
     if (!response.ok) {
       throw new Error(`Twilio answered ${response.status}`);
     }
-    // Twilio lists the newest message first.
     const { messages } = (await response.json()) as { messages: Array<{ body: string }> };
-    for (const message of messages) {
-      const text = pleaseCallSms(message.body);
-      if (text) {
-        return text;
-      }
-    }
-    return null;
+    return messages.map((message) => message.body);
   }
 
-  private async send(to: string, body: string): Promise<boolean> {
+  async send(to: string, body: string): Promise<boolean> {
     try {
       const response = await this.twilio("", {
         method: "POST",

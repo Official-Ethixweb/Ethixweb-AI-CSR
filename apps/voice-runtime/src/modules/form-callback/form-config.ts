@@ -20,8 +20,11 @@ export function transferNumbers(customerPhone: string): string[] {
   return numbers(isTestNumber(customerPhone) ? "FORM_TEST_TEAM_NUMBERS" : "FORM_TRANSFER_NUMBERS");
 }
 
-export function isTeamNumber(phone: string): boolean {
-  return [...numbers("FORM_TEAM_SMS_NUMBERS"), ...numbers("FORM_TEST_TEAM_NUMBERS")].includes(
-    phone,
+/** Everyone who got the same lead texts as this person, themselves included. Empty for a stranger. */
+export function teamOf(phone: string): string[] {
+  return (
+    [numbers("FORM_TEAM_SMS_NUMBERS"), numbers("FORM_TEST_TEAM_NUMBERS")].find((team) =>
+      team.includes(phone),
+    ) ?? []
   );
 }

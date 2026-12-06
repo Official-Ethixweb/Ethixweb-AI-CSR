@@ -10,7 +10,8 @@ export interface Lead {
 const TITLE = "All Phase website lead";
 const QUESTION = "Called and booking done? Reply YES or NO";
 
-export const YES_REPLY = "Great, thank you!";
+export const ALREADY_BOOKED_REPLY = "Already booked, nothing to do. Thank you!";
+export const NO_LEAD_REPLY = "No website lead found.";
 export const HELP_REPLY = "Booking done? Please reply YES or NO.";
 
 export function renderLeadSms(lead: Lead): string {
@@ -27,16 +28,37 @@ export function renderLeadSms(lead: Lead): string {
 }
 
 /**
- * The answer to a NO. The client's details are read back out of the lead text
- * itself (fetched from Twilio), so nothing has to be stored and a server
- * restart can never lose track of a lead. Null when the text is not a lead.
+ * The last lead texted to one team member, worked out from the texts we sent
+ * them (newest first). Nothing has to be stored, so a server restart can never
+ * lose track of a lead. `booked` is true once anyone on the team said YES: they
+ * all get a bookedSms then. Only the last lead counts, so a second person's
+ * late YES can never close an older, unrelated lead.
  */
-export function pleaseCallSms(leadSms: string): string | null {
-  const lines = leadSms.split("\n");
-  if (lines[0] !== TITLE || lines.at(-1) !== QUESTION) {
-    return null;
+export function latestLead(sentTexts: string[]): { details: string[]; booked: boolean } | null {
+  const bookedSince = new Set<string>();
+  for (const text of sentTexts) {
+    const lines = text.split("\n");
+    if (lines[0] === TITLE && lines.at(-1) === QUESTION) {
+      const details = lines.slice(1, -1);
+      return { details, booked: bookedSince.has(bookedTitle(details)) };
+    }
+    bookedSince.add(lines[0] ?? "");
   }
-  return ["Please call them:", ...lines.slice(1, -1)].join("\n");
+  return null;
+}
+
+/** Sent to the whole team after the first YES. Ends the loop. */
+export function bookedSms(details: string[], toWhoReplied: boolean): string {
+  return `${bookedTitle(details)}\n${toWhoReplied ? "Great, thank you!" : "No need to call or reply."}`;
+}
+
+/** The answer to a NO. */
+export function pleaseCallSms(details: string[]): string {
+  return ["Please call them:", ...details, "Reply YES when booked."].join("\n");
+}
+
+function bookedTitle(details: string[]): string {
+  return `Booked: ${details[0] ?? ""}`;
 }
 
 export function readReply(text: string): "yes" | "no" | "other" {

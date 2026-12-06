@@ -2,11 +2,22 @@ import { Body, Controller, Header, HttpCode, Inject, Post, UseGuards } from "@ne
 import type { StructuredLogger } from "@ethixweb/shared-kernel";
 import { APP_LOGGER } from "../../shared/observability/app-logger.module";
 import { TwilioSignatureGuard } from "../telephony/interfaces/guards/twilio-signature.guard";
-import { isTeamNumber } from "./form-config";
-import { HELP_REPLY, readReply, YES_REPLY } from "./lead-sms";
+import { teamOf } from "./form-config";
+import {
+  ALREADY_BOOKED_REPLY,
+  bookedSms,
+  HELP_REPLY,
+  latestLead,
+  NO_LEAD_REPLY,
+  pleaseCallSms,
+  readReply,
+} from "./lead-sms";
 import { LeadSmsService } from "./lead-sms.service";
 
-/** The team answering YES or NO to a lead text. Anyone else texting the number gets no reply, as before. */
+/**
+ * The team answering YES or NO to a lead text. One YES from anyone closes the
+ * lead for everyone. Anyone else texting the number gets no reply, as before.
+ */
 @UseGuards(TwilioSignatureGuard)
 @Controller("webhooks/twilio")
 export class FormSmsReplyController {
@@ -20,25 +31,43 @@ export class FormSmsReplyController {
   @Header("Content-Type", "text/xml")
   async reply(@Body() body: Record<string, string>): Promise<string> {
     const from = body["From"] ?? "";
-    if (!isTeamNumber(from)) {
+    const team = teamOf(from);
+    if (team.length === 0) {
       return twiml("");
     }
     const answer = readReply(body["Body"] ?? "");
     this.logger.info("form lead reply", { answer, numberEnding: from.slice(-4) });
-    if (answer === "yes") {
-      return twiml(YES_REPLY);
-    }
-    if (answer === "other") {
-      return twiml(HELP_REPLY);
-    }
     try {
-      return twiml((await this.leadSms.latestLeadFor(from)) ?? "No open website lead found.");
+      return twiml(await this.answer(answer, from, team));
     } catch (error) {
       this.logger.error("form lead lookup failed", {
         reason: error instanceof Error ? error.message : String(error),
       });
-      return twiml("Please call them. Their details are in the lead text above.");
+      return twiml("Sorry, that did not work. Please send your reply again.");
     }
+  }
+
+  private async answer(
+    answer: ReturnType<typeof readReply>,
+    from: string,
+    team: string[],
+  ): Promise<string> {
+    if (answer === "other") {
+      return HELP_REPLY;
+    }
+    const lead = latestLead(await this.leadSms.textsSentTo(from));
+    if (!lead) {
+      return NO_LEAD_REPLY;
+    }
+    if (lead.booked) {
+      return ALREADY_BOOKED_REPLY;
+    }
+    if (answer === "no") {
+      return pleaseCallSms(lead.details);
+    }
+    const others = team.filter((number) => number !== from);
+    await Promise.all(others.map((to) => this.leadSms.send(to, bookedSms(lead.details, false))));
+    return bookedSms(lead.details, true);
   }
 }
 

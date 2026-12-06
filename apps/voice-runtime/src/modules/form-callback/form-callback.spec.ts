@@ -38,7 +38,8 @@ describe("form callback", () => {
   let vapiPost: () => Response;
   let vapiCall: Record<string, unknown>;
   let smsStatus: number;
-  let smsHistory: string[];
+  /** Every text each person got from us, newest first, as Twilio lists them. */
+  let inbox: Record<string, string[]>;
   let texts: Array<{ to: string; from: string; body: string }>;
   let vapiRequests: VapiRequest[];
 
@@ -66,7 +67,7 @@ describe("form callback", () => {
     jest.spyOn(Date, "now").mockImplementation(() => now);
     vapiPost = () => new Response(JSON.stringify({ id: "call-1" }), { status: 201 });
     smsStatus = 201;
-    smsHistory = [];
+    inbox = {};
     texts = [];
     vapiRequests = [];
     vapiCall = {
@@ -104,10 +105,17 @@ describe("form callback", () => {
             from: sent.get("From") ?? "",
             body: sent.get("Body") ?? "",
           });
+          (inbox[sent.get("To") ?? ""] ??= []).unshift(sent.get("Body") ?? "");
           return new Response("{}", { status: smsStatus });
         }
         if (url.startsWith("https://api.twilio.com/")) {
-          return new Response(JSON.stringify({ messages: smsHistory.map((body) => ({ body })) }));
+          return new Response(
+            JSON.stringify({
+              messages: (inbox[new URL(url).searchParams.get("To") ?? ""] ?? []).map((body) => ({
+                body,
+              })),
+            }),
+          );
         }
         throw new Error(`unexpected request to ${url}`);
       });
@@ -176,7 +184,11 @@ describe("form callback", () => {
       },
       payload: new URLSearchParams(params).toString(),
     });
-    return { code: response.statusCode, xml: response.body };
+    const answer = /<Message>([^]*)<\/Message>/.exec(response.body)?.[1];
+    if (answer) {
+      (inbox[from] ??= []).unshift(answer);
+    }
+    return { code: response.statusCode, answer };
   };
 
   describe("placing the call", () => {
@@ -398,24 +410,64 @@ describe("form callback", () => {
   });
 
   describe("the team's reply", () => {
+    const WHO = "Dana Whitfield, (425) 555-0188";
+
     it("NO gets 'Please call them' with the client's details", async () => {
       await endCall();
-      smsHistory = ["Great, thank you!", texts[0]?.body ?? "", "All Phase website lead\nolder"];
-      expect(await textBack(LARRY, "No")).toEqual({
-        code: 200,
-        xml: expect.stringContaining(
-          "<Message>Please call them:\nDana Whitfield, (425) 555-0188\nKitchen sink leaking, wants today.\n12 Oak St, Tukwila 98168\nGrace spoke to them.</Message>",
-        ),
-      });
+      expect((await textBack(LARRY, "No")).answer).toBe(
+        [
+          "Please call them:",
+          WHO,
+          "Kitchen sink leaking, wants today.",
+          "12 Oak St, Tukwila 98168",
+          "Grace spoke to them.",
+          "Reply YES when booked.",
+        ].join("\n"),
+      );
+      expect((await textBack(LARRY, "YES")).answer).toBe(`Booked: ${WHO}\nGreat, thank you!`);
     });
 
-    it("YES gets a thank you, anything else a reminder", async () => {
-      expect((await textBack(GARY, "YES")).xml).toContain("<Message>Great, thank you!</Message>");
-      expect((await textBack(GARY, "who is this")).xml).toContain("reply YES or NO");
+    it("one YES closes the lead for everyone", async () => {
+      await endCall();
+      texts = [];
+      expect((await textBack(GARY, "YES")).answer).toBe(`Booked: ${WHO}\nGreat, thank you!`);
+      const closed = `Booked: ${WHO}\nNo need to call or reply.`;
+      expect(texts.map(({ to, body }) => [to, body])).toEqual([
+        [LARRY, closed],
+        [DISPATCH, closed],
+      ]);
+
+      for (const [who, word] of [
+        [LARRY, "YES"],
+        [DISPATCH, "NO"],
+        [GARY, "yes"],
+        [LARRY, "no"],
+      ] as const) {
+        expect((await textBack(who, word)).answer).toMatch(/^Already booked/);
+      }
+      expect(texts).toHaveLength(2);
+    });
+
+    it("a late YES never closes an older lead, and a new lead from the same person is open", async () => {
+      inbox[LARRY] = [
+        "All Phase website lead\nOld Client\nCalled and booking done? Reply YES or NO",
+      ];
+      await endCall();
+      await textBack(GARY, "YES");
+      expect((await textBack(LARRY, "YES")).answer).toMatch(/^Already booked/);
+      inbox[LARRY]?.unshift(
+        `All Phase website lead\n${WHO}\nToilet\nCalled and booking done? Reply YES or NO`,
+      );
+      expect((await textBack(LARRY, "NO")).answer).toMatch(/^Please call them/);
+    });
+
+    it("answers anything else with a reminder, and copes without a lead", async () => {
+      expect((await textBack(GARY, "who is this")).answer).toContain("reply YES or NO");
+      expect((await textBack(GARY, "YES")).answer).toBe("No website lead found.");
     });
 
     it("stays silent for strangers and rejects forged requests", async () => {
-      expect((await textBack(CUSTOMER, "NO")).xml).toContain("<Response></Response>");
+      expect(await textBack(CUSTOMER, "NO")).toEqual({ code: 200, answer: undefined });
       expect((await textBack(LARRY, "NO", "forged")).code).toBe(403);
     });
   });

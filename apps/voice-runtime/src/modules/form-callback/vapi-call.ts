@@ -133,8 +133,49 @@ export function buildCallRequest(
   };
 }
 
-/** No destination on purpose: Vapi then asks us (transferAnswer) at the moment Grace transfers. */
-const TRANSFER_TOOL = { type: "transferCall", destinations: [] };
+/**
+ * No destination on purpose: Vapi then asks us (transferAnswer) at the moment
+ * Grace transfers.
+ *
+ * The rejection rule: on 2026-12-06 she finished a routine request, the
+ * customer said "Thank you", and she transferred them to Larry. Wrapping up
+ * ("is that right?", "anything else?") answered with a bare yes, no or thanks
+ * is never a reason to transfer. Asking for a person still is, and so is
+ * "Can you shut off the water?" "Yes".
+ *
+ * Grace's last two messages are checked, because the transfer itself can
+ * already count as her last one.
+ */
+const lastFromGrace = (regex: string) => ({
+  type: "group",
+  operator: "OR",
+  conditions: [-1, -2].map((position) => ({
+    type: "regex",
+    regex,
+    target: { position, role: "assistant" },
+  })),
+});
+const WRAPPING_UP =
+  "(?i)(best (phone )?number|(is|was) (that|this|it) (all )?(right|correct)|have (it|that|everything) right|anything else|all set|set up a time|great day)";
+const SAFETY_STEP = "(?i)(shut|valve|turn (it |the |your )?.{0,20}off|leave the|outside|connect)";
+const BARE_ANSWER =
+  "(?i)^\\W*((yes|yeah|yep|yup|correct|right|sure|ok|okay|no|nope|nah|uh|um|oh|that's|that|is|it|all|good|great|perfect|thanks|thank|you|so much|very much|bye|goodbye|have a good (day|one|night))\\W*)+$";
+export const TRANSFER_TOOL = {
+  type: "transferCall",
+  destinations: [],
+  rejectionPlan: {
+    conditions: [
+      { type: "regex", regex: BARE_ANSWER, target: { position: -1, role: "user" } },
+      lastFromGrace(WRAPPING_UP),
+      ...[-1, -2].map((position) => ({
+        type: "regex",
+        regex: SAFETY_STEP,
+        negate: true,
+        target: { position, role: "assistant" },
+      })),
+    ],
+  },
+};
 
 /** Sends a transferred customer to our own office line, which rings the team (see pending-transfers.ts). */
 export function transferAnswer(): Record<string, unknown> {

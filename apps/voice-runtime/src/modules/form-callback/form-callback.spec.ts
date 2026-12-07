@@ -8,6 +8,7 @@ import { FormCallbackModule } from "./form-callback.module";
 import { isCallableCustomerNumber, isCallingHour, toE164 } from "./form-request";
 import { readReply } from "./lead-sms";
 import { expectTransfer, ringTeamUrl, takeTransfer } from "./pending-transfers";
+import { TRANSFER_TOOL } from "./vapi-call";
 
 const TESTER = "+12065550123";
 const CUSTOMER = "+14255550188";
@@ -512,7 +513,7 @@ describe("form callback", () => {
     it("gives the call to Grace, and only for the right token", async () => {
       const answer = (await incoming(CUSTOMER)).json<VapiRequest & { assistantId: string }>();
       expect(answer.assistantId).toBe("assistant-2");
-      expect(answer.assistantOverrides["tools:append"]).toEqual([
+      expect(answer.assistantOverrides["tools:append"]).toMatchObject([
         { type: "transferCall", destinations: [] },
       ]);
       expect((await incoming(CUSTOMER, "wrong")).statusCode).toBe(401);
@@ -681,6 +682,34 @@ describe("form callback", () => {
       expectTransfer(CUSTOMER);
       now += 61_000;
       expect(takeTransfer(GRACE)).toBeNull();
+    });
+
+    it("never transfers because of a yes, no or thanks at the end, but always when it is wanted", () => {
+      const [answer, wrappingUp, ...safety] = TRANSFER_TOOL.rejectionPlan.conditions;
+      const matches = (condition: unknown, text: string): boolean =>
+        new RegExp((condition as { regex: string }).regex.replace("(?i)", ""), "i").test(text);
+      const rejected = (grace: string, customer: string): boolean =>
+        matches(answer, customer) &&
+        (wrappingUp as { conditions: unknown[] }).conditions.some((c) => matches(c, grace)) &&
+        safety.every((c) => !matches(c, grace));
+      const closing = "You're all set; the team will call you. Anything else I can help with?";
+      for (const words of ["Thank you.", "Nope.", "No, that's all. Thank you, bye."]) {
+        expect([words, rejected(closing, words)]).toEqual([words, true]);
+      }
+      expect(rejected("And is 4-2-5 the best number to reach you?", "Yes.")).toBe(true);
+      expect(rejected("Dana, at 12 Oak St. Is that right?", "Yes, that is correct.")).toBe(true);
+
+      expect(rejected("Can you shut off the main water valve right now?", "Yes.")).toBe(false);
+      expect(rejected("Can you shut off the main water valve right now?", "No.")).toBe(false);
+      expect(rejected("All set? Can you shut off the valve?", "Yes.")).toBe(false);
+      for (const words of [
+        "Yes, can I talk to a person?",
+        "Is Larry there?",
+        "Yes, a pipe just burst!",
+        "Quiero hablar con una persona",
+      ]) {
+        expect([words, rejected(closing, words)]).toEqual([words, false]);
+      }
     });
 
     it("rings Larry, then Gary, then says sorry and texts the team", async () => {
